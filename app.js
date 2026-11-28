@@ -29,6 +29,71 @@ const DOMAIN_COLORS = {
   "조직이해능력":{c:"var(--d9)",bg:"var(--d9-bg)"},"직업윤리":{c:"var(--d10)",bg:"var(--d10-bg)"}
 };
 
+// ---------- 영역 체계: (구)직업기초능력 10개 / 직업공통능력 7개 (2026 개편) ----------
+// q.domain    = (구)직업기초능력 영역 ("" 이면 구 체계 분류 없음)
+// q.domainNew = 직업공통능력 영역   ("" 또는 없음 = 미분류)
+const OLD_AREAS = ["의사소통능력","수리능력","문제해결능력","자원관리능력","조직이해능력","정보능력","기술능력","자기개발능력","대인관계능력","직업윤리"];
+const NEW_AREAS = ["의사소통능력","수리능력","문제해결능력","자기관리능력","대인관계능력","디지털능력","직업윤리"];
+// 직업공통능력에만 있는 영역의 ID 코드 (구 체계 영역이 없는 새 문항용)
+const NEW_DOMAIN_CODE = { "의사소통능력":"COM","수리능력":"NUM","문제해결능력":"PSV","자기관리능력":"SMG","대인관계능력":"INT","디지털능력":"DIG","직업윤리":"ETH" };
+const NEW_DOMAIN_COLORS = {
+  "자기관리능력":{c:"var(--d6)",bg:"var(--d6-bg)"}, "디지털능력":{c:"var(--d8)",bg:"var(--d8-bg)"}
+};
+function newDomainColor(d){ return DOMAIN_COLORS[d] || NEW_DOMAIN_COLORS[d] || {c:'#888',bg:'#eee'}; }
+function areaLabel(q){ return q.domain || q.domainNew || "미분류"; }
+// 영역 필터 값: "old:영역" / "new:영역" / "new:" (직업공통능력 미분류) / "" (전체)
+let frameworkTab = "old";
+try { if(localStorage.getItem("qb_frameworkTab")==="new") frameworkTab = "new"; } catch(e){}
+function setFrameworkTab(t){ frameworkTab = t; try{ localStorage.setItem("qb_frameworkTab", t); }catch(e){} }
+function matchDomainFilter(q, f){
+  if(!f) return true;
+  if(f === "old:*") return !!q.domain;
+  if(f === "new:*") return !!q.domainNew;
+  if(f.startsWith("old:")) return (q.domain||"") === f.slice(4);
+  if(f.startsWith("new:")) return (q.domainNew||"") === f.slice(4);
+  return q.domain === f; // 예전 형식 호환
+}
+
+// ---------- 생성일자 ----------
+// q.createdDate = "YYYY-MM-DD" (문제를 만든 날). 없으면 목록에는 DB 등록일(createdAt)을 흐리게 참고로만 보여줌.
+function ymd(d){ const z=n=>String(n).padStart(2,"0"); return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate()); }
+function todayStr(){ return ymd(new Date()); }
+function createdDateOf(q){ return q.createdDate || ""; }
+function createdFallbackOf(q){ return q.createdAt ? ymd(new Date(q.createdAt)) : ""; }
+// PDF 내부 날짜 "D:20240807120655+09'00'" → Date
+function parsePdfDate(s){
+  const m = String(s||"").match(/D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?(Z|[+-]\d{2}'?\d{2}'?)?/);
+  if(!m) return null;
+  const [, Y, M="01", D="01", h="00", mi="00", sec="00", tz] = m;
+  let iso = Y+"-"+M+"-"+D+"T"+h+":"+mi+":"+sec;
+  if(tz && tz!=="Z") iso += tz.replace(/'/g,"").replace(/^([+-]\d{2})(\d{2})$/,"$1:$2"); else iso += "Z";
+  const d = new Date(iso);
+  return isNaN(d) ? null : d;
+}
+// 파일의 최종 수정일: { saved: 탐색기에 보이는 '수정한 날짜', inner: 파일 안에 기록된 수정일(PDF/DOCX 정보) }
+async function getFileModifiedDates(file){
+  const saved = file.lastModified ? ymd(new Date(file.lastModified)) : "";
+  let inner = "";
+  try{
+    const name = file.name.toLowerCase();
+    if(name.endsWith(".pdf") && window.pdfjsLib){
+      const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+      const meta = await pdf.getMetadata();
+      const d = parsePdfDate(meta && meta.info && (meta.info.ModDate || meta.info.CreationDate));
+      if(d) inner = ymd(d);
+    } else if(name.endsWith(".docx") && window.JSZip){
+      const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+      const core = zip.file("docProps/core.xml");
+      if(core){
+        const xml = await core.async("string");
+        const m = xml.match(/<dcterms:modified[^>]*>([^<]+)</) || xml.match(/<dcterms:created[^>]*>([^<]+)</);
+        if(m){ const d = new Date(m[1].trim()); if(!isNaN(d)) inner = ymd(d); }
+      }
+    }
+  }catch(e){ console.warn("파일 내부 날짜를 읽지 못함", e); }
+  return { saved, inner };
+}
+
 let allQuestions = [];      // live cache from Firestore onSnapshot
 let reservedQuestionIds = new Set();
 let currentList = [];
@@ -90,8 +155,8 @@ async function ensureDuplicateData(box){
   catch(e) { box.textContent = "기존 문항을 불러오지 못해 중복 검사를 중단했습니다. 연결을 확인하고 다시 시도해주세요."; return false; }
 }
 
-function nextIdFor(domain){
-  const code = DOMAIN_CODE[domain] || "ETC";
+function nextIdFor(domain, domainNew){
+  const code = DOMAIN_CODE[domain] || NEW_DOMAIN_CODE[domainNew] || "ETC";
   const nums = [...new Set([...reservedQuestionIds, ...allQuestions.map(q=>q.id)])].filter(id=>id.startsWith(code+"-"))
     .map(id=>parseInt(id.split("-")[1],10)).filter(n=>!isNaN(n));
   const maxN = nums.length ? Math.max(...nums) : 0;
@@ -230,11 +295,11 @@ document.getElementById("scanDuplicates").addEventListener("click", async ()=>{
 // (Firestore는 문서 ID를 그 자리에서 바로 못 바꾸기 때문에, 새 ID로 문서를 새로 만들고
 //  기존 데이터를 그대로 옮긴 뒤, 예전 ID는 삭제 처리하는 방식으로 "재발급"한다.)
 function idMatchesDomain(q){
-  const code = DOMAIN_CODE[q.domain];
-  return code && q.id.startsWith(code+"-");
+  const code = DOMAIN_CODE[q.domain] || (!q.domain && NEW_DOMAIN_CODE[q.domainNew]);
+  return !code || q.id.startsWith(code+"-");
 }
 async function reassignQuestionId(q){
-  const newId = nextIdFor(q.domain);
+  const newId = nextIdFor(q.domain, q.domainNew);
   const newData = { ...q, id: newId, updatedAt: Date.now() };
   delete newData.deleted;
   await setDoc(doc(db, QUESTIONS_COL, newId), { ...newData, deleted:false });
@@ -399,15 +464,16 @@ function renderChartBox(q){
 }
 
 async function addNew(form){
-  const id = nextIdFor(form.domain);
+  const id = nextIdFor(form.domain, form.domainNew);
   const docData = {
-    id, domain: form.domain, stem: form.stem, passage: form.passage,
+    id, domain: form.domain || "", domainNew: form.domainNew || "", stem: form.stem, passage: form.passage,
     choices: form.choices, source: form.source || "그릿마인드랩 자체 제작",
     images: form.images||[], usageLog: form.usageLog||[], dataBlocks: form.dataBlocks||[],
     answer: form.answer, difficulty: form.difficulty, type: form.type || "미정", subType: form.subType || "",
     needsImage: !!form.needsImage,
     examQuestionNumber: (form.examQuestionNumber===undefined ? null : form.examQuestionNumber),
     explanation: form.explanation || "",
+    createdDate: form.createdDate || todayStr(),
     version: 1, history: [], deleted: false,
     createdAt: Date.now(), updatedAt: Date.now()
   };
@@ -448,6 +514,10 @@ async function applyReplace(id, form, forceVersion){
     answer: form.answer, difficulty: form.difficulty, type: form.type, subType: form.subType,
     updatedAt: Date.now()
   };
+  // 편집 화면에서 바꾼 영역도 저장 (예전에는 편집 모달의 영역 변경이 반영되지 않았음)
+  if(form.domain !== undefined) patch.domain = form.domain;
+  if(form.domainNew !== undefined) patch.domainNew = form.domainNew;
+  if(form.createdDate) patch.createdDate = form.createdDate;
 
   if(versioned){
     const history = prev.history || [];
@@ -535,14 +605,37 @@ document.getElementById("seedImportBtn").addEventListener("click", async ()=>{
 
 // ---------- rendering (table / detail) ----------
 function renderStats(){
-  const byDomain = {};
-  allQuestions.forEach(q=>{ byDomain[q.domain]=(byDomain[q.domain]||0)+1; });
   const curDomain = document.getElementById("domainFilter").value;
-  let html = '<button type="button" class="statchip'+(curDomain===""?" active":"")+'" data-statdom="">전체 <b>'+allQuestions.length+'</b>문항</button>';
-  Object.keys(byDomain).forEach(dom=>{
-    html += '<button type="button" class="statchip'+(curDomain===dom?" active":"")+'" data-statdom="'+dom+'">'+dom+' <b>'+byDomain[dom]+'</b></button>';
-  });
+  if(curDomain.startsWith("old:")) setFrameworkTab("old");
+  if(curDomain.startsWith("new:")) setFrameworkTab("new");
+  const isNew = frameworkTab === "new";
+  const areas = isNew ? NEW_AREAS : OLD_AREAS;
+  const prefix = isNew ? "new:" : "old:";
+  const count = {};
+  allQuestions.forEach(q=>{ const d = (isNew ? q.domainNew : q.domain) || ""; count[d]=(count[d]||0)+1; });
+  const chip = (val, label, n, extra) =>
+    '<button type="button" class="statchip'+(curDomain===val?" active":"")+(extra||"")+'" data-statdom="'+val+'">'+label+' <b>'+n+'</b></button>';
+  let html = '<div class="statline">'+
+    '<button type="button" class="statchip total'+(curDomain===""?" active":"")+'" data-statdom="">전체 <b>'+allQuestions.length+'</b>문항</button>'+
+    '</div>'+
+    '<div class="fwtabs">'+
+      '<button type="button" class="fwtab'+(!isNew?" active":"")+'" data-fwtab="old">(구)직업기초능력 <b>'+allQuestions.filter(q=>q.domain).length+'</b> <span>10개 영역</span></button>'+
+      '<button type="button" class="fwtab'+(isNew?" active":"")+'" data-fwtab="new">직업공통능력 <b>'+allQuestions.filter(q=>q.domainNew).length+'</b> <span>7개 영역 · 2026 개편</span></button>'+
+    '</div>'+
+    '<div class="statline">';
+  areas.forEach(d=>{ html += chip(prefix+d, d, count[d]||0, (count[d]?"":" zero")); });
+  html += '</div>';
+  if(isNew){
+    html += '<div class="fwnote">직업공통능력으로 분류한 문항만 보여요. 기존 (구)직업기초능력 문항의 분류는 그대로 유지됩니다.</div>';
+  }
   document.getElementById("statrow").innerHTML = html;
+  document.getElementById("statrow").querySelectorAll("button[data-fwtab]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      setFrameworkTab(btn.getAttribute("data-fwtab"));
+      document.getElementById("domainFilter").value = frameworkTab+":*";
+      refreshAfterFilterChange();
+    });
+  });
   document.getElementById("totalCount").textContent = allQuestions.length;
 
   const idListEl = document.getElementById("existingQIdList");
@@ -554,8 +647,11 @@ function renderStats(){
 
   const domSel = document.getElementById("domainFilter");
   const cur = domSel.value;
-  domSel.innerHTML = '<option value="">영역 전체</option>' + Object.keys(DOMAIN_CODE).map(d=>'<option>'+d+'</option>').join('');
+  domSel.innerHTML = '<option value="">영역 전체</option>'+
+    '<optgroup label="(구)직업기초능력"><option value="old:*">(구)직업기초능력 전체</option>'+OLD_AREAS.map(d=>'<option value="old:'+d+'">'+d+'</option>').join('')+'</optgroup>'+
+    '<optgroup label="직업공통능력"><option value="new:*">직업공통능력 전체</option>'+NEW_AREAS.map(d=>'<option value="new:'+d+'">'+d+'</option>').join('')+'</optgroup>';
   domSel.value = cur;
+  if(domSel.value !== cur) domSel.value = "";
 
   const srcSel = document.getElementById("sourceFilter");
   const curSrc = srcSel.value;
@@ -575,18 +671,22 @@ function renderStats(){
     btn.addEventListener("click", ()=>{
       const dom = btn.getAttribute("data-statdom");
       document.getElementById("domainFilter").value = dom;
-      const detailVisible = document.getElementById("detailView").style.display !== "none";
-      if(detailVisible){
-        currentList = getFiltered();
-        detailIdx = 0;
-        if(currentList.length===0){ alert("이 영역에 해당하는 문제가 없습니다."); }
-        renderDetail();
-        renderStats();
-      } else {
-        renderTable();
-      }
+      refreshAfterFilterChange();
     });
   });
+}
+
+function refreshAfterFilterChange(){
+  const detailVisible = document.getElementById("detailView").style.display !== "none";
+  if(detailVisible){
+    currentList = getFiltered();
+    detailIdx = 0;
+    if(currentList.length===0){ alert("이 영역에 해당하는 문제가 없습니다."); }
+    renderDetail();
+    renderStats();
+  } else {
+    renderTable();
+  }
 }
 
 function getFiltered(){
@@ -597,7 +697,7 @@ function getFiltered(){
   const type = document.getElementById("typeFilter").value;
   const imgNeed = document.getElementById("imgNeedFilter").value;
   let list = allQuestions.slice();
-  if(dom) list = list.filter(x=>x.domain===dom);
+  if(dom) list = list.filter(x=>matchDomainFilter(x, dom));
   if(src) list = list.filter(x=>x.source===src);
   if(diff) list = list.filter(x=>(x.difficulty||"미정")===diff);
   if(type) list = list.filter(x=>(x.type||"미정")===type);
@@ -642,12 +742,21 @@ function renderTable(){
 
   const tbody = document.getElementById("tbody");
   if(list.length===0){
-    tbody.innerHTML = '<tr><td colspan="12"><div class="emptyrow">조건에 맞는 문제가 없습니다.</div></td></tr>';
+    tbody.innerHTML = '<tr><td colspan="13"><div class="emptyrow">조건에 맞는 문제가 없습니다.</div></td></tr>';
     renderBulkBar();
     return;
   }
   tbody.innerHTML = list.map(q=>{
-    const col = DOMAIN_COLORS[q.domain] || {c:'#888',bg:'#eee'};
+    // 지금 보고 있는 체계의 영역을 크게, 다른 체계 영역을 작게 표시
+    const oldChip = q.domain
+      ? '<span class="domchip" style="color:'+newDomainColor(q.domain).c+';background:'+newDomainColor(q.domain).bg+'">'+q.domain+'</span>'
+      : '<span class="domchip none">구 체계 없음</span>';
+    const newChip = q.domainNew
+      ? '<span class="domchip" style="color:'+newDomainColor(q.domainNew).c+';background:'+newDomainColor(q.domainNew).bg+'">'+q.domainNew+'</span>'
+      : '<span class="domchip none">미분류</span>';
+    const areaCell = frameworkTab === "new"
+      ? newChip + '<div class="subdom">구: '+(q.domain||"-")+'</div>'
+      : oldChip + '<div class="subdom">공통: '+(q.domainNew||"미분류")+'</div>';
     const stemShort = (q.stem||"").slice(0,45) + ((q.stem||"").length>45?"…":"");
     const imgCount = (q.images||[]).length;
     const usage = q.usageLog||[];
@@ -662,13 +771,14 @@ function renderTable(){
     return '<tr>'+
       '<td><input type="checkbox" class="rowCheck" data-id="'+q.id+'" '+checked+'></td>'+
       '<td class="idcell">'+q.id+'</td>'+
-      '<td><span class="domchip" style="color:'+col.c+';background:'+col.bg+'">'+q.domain+'</span></td>'+
+      '<td class="areacell">'+areaCell+'</td>'+
       '<td>'+ (q.type||"미정") +'</td>'+
       '<td style="font-size:12px;color:var(--muted);">'+ (q.subType||"-") +'</td>'+
       '<td class="stemcell" title="'+ (q.stem||"").replace(/"/g,'&quot;') +'">'+stemShort+'</td>'+
       '<td>'+ (q.difficulty||"미정") +'</td>'+
       '<td class="idcell">'+ (q.answer||"-") +'</td>'+
       '<td style="font-size:11.5px;color:var(--muted);">'+ (q.source||"-") +'</td>'+
+      '<td class="datecell">'+ (createdDateOf(q) || (createdFallbackOf(q) ? '<span class="datefallback" title="생성일자 미입력 — DB에 등록된 날짜입니다">'+createdFallbackOf(q)+'</span>' : '-')) +'</td>'+
       '<td class="usecell" title="'+usageFull.replace(/"/g,'&quot;')+'">'+usageHtml+'</td>'+
       '<td class="imgbadge">'+ (imgCount>0 ? ('🖼 '+imgCount) : (q.needsImage ? '<span style="color:var(--warn);font-weight:700;">⚠ 필요</span>' : '-')) +'</td>'+
       '<td class="actioncell">'+
@@ -742,6 +852,7 @@ document.getElementById("bulkDeleteBtn").addEventListener("click", async ()=>{
 });
 
 document.getElementById("searchApplyBtn").addEventListener("click", renderTable);
+document.getElementById("domainFilter").addEventListener("change", renderTable);
 document.getElementById("searchBox").addEventListener("keydown", (e)=>{ if(e.key==="Enter") renderTable(); });
 
 // ---------- view toggle ----------
@@ -783,12 +894,11 @@ function renderDetail(){
   if(!q) return;
   document.getElementById("qnumLabel").textContent = "문항 "+(detailIdx+1)+" / "+currentList.length;
   document.getElementById("detailPos").textContent = (detailIdx+1)+"/"+currentList.length;
-  const col = DOMAIN_COLORS[q.domain]||{c:"var(--primary-2)",bg:"#eee"};
-  const chip = document.getElementById("domainChip");
-  chip.textContent=q.domain; chip.style.color=col.c; chip.style.background=col.bg;
+  updateDomainChip(q.domain, q.domainNew);
   document.getElementById("qid").textContent=q.id;
   document.getElementById("idMismatchBox").style.display = idMatchesDomain(q) ? "none" : "block";
-  document.getElementById("domainSelect").value = q.domain;
+  document.getElementById("domainSelect").value = q.domain||"";
+  document.getElementById("domainNewSelect").value = q.domainNew||"";
   document.getElementById("qsource").textContent=q.source||"-";
   const usageBox = document.getElementById("qUsageList");
   const usage = q.usageLog||[];
@@ -821,6 +931,8 @@ function renderDetail(){
   document.getElementById("subTypeInput").value = q.subType||"";
   document.getElementById("answerInput").value = q.answer||"";
   document.getElementById("examNumInput").value = (q.examQuestionNumber!=null ? q.examQuestionNumber : "");
+  document.getElementById("createdDateInput").value = createdDateOf(q);
+  document.getElementById("createdDateHint").textContent = createdDateOf(q) ? "" : (createdFallbackOf(q) ? "미입력 (DB 등록일 "+createdFallbackOf(q)+")" : "미입력");
   document.getElementById("versionTag").textContent = q.version&&q.version>1 ? ("v"+q.version+" · 이전 버전 "+(q.history?q.history.length:0)+"건 보관") : "";
   document.getElementById("prevBtn").disabled = detailIdx===0;
   document.getElementById("nextBtn").disabled = detailIdx===currentList.length-1;
@@ -1060,23 +1172,27 @@ async function flushDetailEdits(){
   if(!q) return;
   const patch = {};
   const domain = document.getElementById("domainSelect").value;
+  const domainNew = document.getElementById("domainNewSelect").value;
   const diff = document.getElementById("diffSelect").value;
   const type = document.getElementById("typeSelect").value;
   const subType = document.getElementById("subTypeInput").value.trim();
   const answer = document.getElementById("answerInput").value.trim();
   const examNumRaw = document.getElementById("examNumInput").value.trim();
   const examNum = examNumRaw ? parseInt(examNumRaw,10) : null;
+  const createdDate = document.getElementById("createdDateInput").value;
   const stem = document.getElementById("stemText").value.trim();
   const passage = document.getElementById("passageBox").value.trim();
   const explanation = document.getElementById("explanationBox").value.trim();
   const choices = Array.from(document.getElementById("choicesList").querySelectorAll("textarea"))
     .map(ta=>ta.value.trim());
-  if(domain !== q.domain) patch.domain = domain;
+  if(domain !== (q.domain||"")) patch.domain = domain;
+  if(domainNew !== (q.domainNew||"")) patch.domainNew = domainNew;
   if(diff !== (q.difficulty||"미정")) patch.difficulty = diff;
   if(type !== (q.type||"미정")) patch.type = type;
   if(subType !== (q.subType||"")) patch.subType = subType;
   if(answer !== (q.answer||"")) patch.answer = answer;
   if(examNum !== (q.examQuestionNumber!=null ? q.examQuestionNumber : null)) patch.examQuestionNumber = examNum;
+  if(createdDate && createdDate !== createdDateOf(q)) patch.createdDate = createdDate;
   if(stem !== (q.stem||"")) patch.stem = stem;
   if(passage !== (q.passage||"")) patch.passage = passage;
   if(explanation !== (q.explanation||"")) patch.explanation = explanation;
@@ -1090,6 +1206,7 @@ function readCurrentDetailAsForm(){
   const q = currentList[detailIdx];
   return {
     domain: document.getElementById("domainSelect").value,
+    domainNew: document.getElementById("domainNewSelect").value,
     source: q ? (q.source||"") : "",
     stem: document.getElementById("stemText").value.trim(),
     passage: document.getElementById("passageBox").value.trim(),
@@ -1167,17 +1284,30 @@ ensureDetailSaveUI();
 document.getElementById("prevBtn").addEventListener("click", async ()=>{ if(detailIdx>0){ await flushDetailEdits(); detailIdx--; renderDetail(); } });
 document.getElementById("nextBtn").addEventListener("click", async ()=>{ if(detailIdx<currentList.length-1){ await flushDetailEdits(); detailIdx++; renderDetail(); } });
 document.getElementById("detailSaveBtn").addEventListener("click", async ()=>{ await flushDetailEdits(); setSaveStatus("저장됨 ✓", "ok"); });
-document.getElementById("domainSelect").addEventListener("change", (e)=>{
-  const newDomain = e.target.value;
-  const col = DOMAIN_COLORS[newDomain]||{c:"var(--primary-2)",bg:"#eee"};
+function updateDomainChip(domain, domainNew){
+  const showNew = frameworkTab === "new";
+  const main = showNew ? (domainNew || "직업공통 미분류") : (domain || "구 체계 없음");
+  const col = newDomainColor(showNew ? domainNew : domain);
   const chip = document.getElementById("domainChip");
-  chip.textContent = newDomain; chip.style.color = col.c; chip.style.background = col.bg;
-  saveDetailPatch({ domain: newDomain });
+  chip.textContent = main; chip.style.color = col.c; chip.style.background = col.bg;
+}
+document.getElementById("domainSelect").addEventListener("change", (e)=>{
+  updateDomainChip(e.target.value, document.getElementById("domainNewSelect").value);
+  saveDetailPatch({ domain: e.target.value });
+});
+document.getElementById("domainNewSelect").addEventListener("change", (e)=>{
+  updateDomainChip(document.getElementById("domainSelect").value, e.target.value);
+  saveDetailPatch({ domainNew: e.target.value });
 });
 document.getElementById("diffSelect").addEventListener("change", (e)=> saveDetailPatch({ difficulty: e.target.value }));
 document.getElementById("typeSelect").addEventListener("change", (e)=> saveDetailPatch({ type: e.target.value }));
 document.getElementById("subTypeInput").addEventListener("change", (e)=> saveDetailPatch({ subType: e.target.value.trim() }));
 document.getElementById("answerInput").addEventListener("change", (e)=> saveDetailPatch({ answer: e.target.value.trim() }));
+document.getElementById("createdDateInput").addEventListener("change", (e)=>{
+  if(!e.target.value) return;
+  document.getElementById("createdDateHint").textContent = "";
+  saveDetailPatch({ createdDate: e.target.value });
+});
 document.getElementById("examNumInput").addEventListener("change", (e)=>{
   const v = e.target.value.trim();
   saveDetailPatch({ examQuestionNumber: v ? parseInt(v,10) : null });
@@ -1269,6 +1399,8 @@ const overlayBulk = document.getElementById("overlayBulk");
 document.getElementById("bulkEditBtn").addEventListener("click", ()=>{
   document.getElementById("bulkModalCount").textContent = selectedIds.size;
   document.getElementById("bulk_domain").value = "";
+  document.getElementById("bulk_domainNew").value = "";
+  document.getElementById("bulk_createdDate").value = "";
   document.getElementById("bulk_difficulty").value = "";
   document.getElementById("bulk_type").value = "";
   document.getElementById("bulk_subType").value = "";
@@ -1283,6 +1415,8 @@ overlayBulk.addEventListener("click", e=>{ if(e.target===overlayBulk) overlayBul
 
 document.getElementById("applyBulk").addEventListener("click", async ()=>{
   const domain = document.getElementById("bulk_domain").value;
+  const domainNew = document.getElementById("bulk_domainNew").value;
+  const createdDate = document.getElementById("bulk_createdDate").value;
   const difficulty = document.getElementById("bulk_difficulty").value;
   const type = document.getElementById("bulk_type").value;
   const subType = document.getElementById("bulk_subType").value.trim();
@@ -1292,7 +1426,7 @@ document.getElementById("applyBulk").addEventListener("click", async ()=>{
   const uGrade = document.getElementById("bulk_usageGrade").value.trim();
   const addUsage = uInst || uWhen || uGrade;
 
-  if(!domain && !difficulty && !type && !subType && !source && !addUsage){
+  if(!domain && !domainNew && !createdDate && !difficulty && !type && !subType && !source && !addUsage){
     document.getElementById("bulkResult").innerHTML = '<div class="dupBox"><b>변경할 항목을 하나 이상 입력해주세요.</b></div>';
     return;
   }
@@ -1302,7 +1436,9 @@ document.getElementById("applyBulk").addEventListener("click", async ()=>{
     const q = allQuestions.find(x=>x.id===id);
     if(!q) continue;
     const patch = { updatedAt: Date.now() };
-    if(domain) patch.domain = domain;
+    if(domain) patch.domain = domain === "__none" ? "" : domain;
+    if(domainNew) patch.domainNew = domainNew === "__none" ? "" : domainNew;
+    if(createdDate) patch.createdDate = createdDate;
     if(difficulty) patch.difficulty = difficulty;
     if(type) patch.type = type;
     if(subType) patch.subType = subType;
@@ -1372,7 +1508,9 @@ let pendingDataBlocks = [];
 function resetSingleForm(){
   ["f_source","f_stem","f_passage","f_answer","f_chartTitle","f_chartData"].forEach(id=>document.getElementById(id).value="");
   [1,2,3,4,5].forEach(n=>document.getElementById("f_c"+n).value="");
-  document.getElementById("f_domain").value="의사소통능력";
+  document.getElementById("f_domain").value="";
+  document.getElementById("f_domainNew").value="의사소통능력";
+  document.getElementById("f_createdDate").value=todayStr();
   document.getElementById("f_difficulty").value="미정";
   document.getElementById("f_type").value="미정";
   document.getElementById("f_subType").value="";
@@ -1399,7 +1537,9 @@ function openEditFor(id){
   editingId = id;
   const q = allQuestions.find(x=>x.id===id);
   document.getElementById("singleTitle").textContent = "문제 편집 · "+id;
-  document.getElementById("f_domain").value = q.domain;
+  document.getElementById("f_domain").value = q.domain||"";
+  document.getElementById("f_domainNew").value = q.domainNew||"";
+  document.getElementById("f_createdDate").value = createdDateOf(q) || "";
   document.getElementById("f_source").value = q.source||"";
   document.getElementById("f_stem").value = q.stem||"";
   document.getElementById("f_passage").value = q.passage||"";
@@ -1590,6 +1730,8 @@ document.getElementById("f_addUsage").addEventListener("click", ()=>{
 function readForm(){
   return {
     domain: document.getElementById("f_domain").value,
+    domainNew: document.getElementById("f_domainNew").value,
+    createdDate: document.getElementById("f_createdDate").value,
     source: document.getElementById("f_source").value.trim(),
     stem: document.getElementById("f_stem").value.trim(),
     passage: document.getElementById("f_passage").value.trim(),
@@ -1642,6 +1784,7 @@ document.getElementById("checkAndUpload").addEventListener("click", async ()=>{
   if(!form.stem){ resBox.innerHTML='<div class="dupBox"><b>문제(발문)를 입력해 주세요.</b></div>'; return; }
 
   if(!await ensureDuplicateData(resBox)) return;
+  if(!form.domain && !form.domainNew){ resBox.innerHTML='<div class="dupBox"><b>영역을 하나 이상 골라 주세요.</b> (구)직업기초능력 또는 직업공통능력 중 하나는 있어야 해요.</div>'; return; }
 
   if(editingId){
     const result = await applyReplace(editingId, form);
@@ -1657,7 +1800,7 @@ document.getElementById("checkAndUpload").addEventListener("click", async ()=>{
   if(best.sim >= SIM_THRESHOLD){
     resBox.innerHTML =
       '<div class="dupBox"><b>중복 의심 (유사도 '+Math.round(best.sim*100)+'%)</b><br>'+
-      '기존 문항 <b>'+best.q.id+'</b>('+best.q.domain+')와 내용이 매우 비슷합니다.<br>'+
+      '기존 문항 <b>'+best.q.id+'</b>('+areaLabel(best.q)+')와 내용이 매우 비슷합니다.<br>'+
       '<span style="color:#555;">"'+best.q.stem.slice(0,60)+(best.q.stem.length>60?'…':'')+'"</span>'+
       '<div class="dupBtns">'+
       '<button class="btn ghost small" id="replaceSameBtn">동일 문제로 저장 ('+best.q.id+', 버전 유지)</button>'+
@@ -1804,6 +1947,8 @@ async function handleExamFile(file){
   const statusEl = document.getElementById("fileExtractStatus");
   const filledFields = applyFileNameMetaToBatchForm(file.name);
   statusEl.textContent = "파일에서 텍스트를 추출하는 중...";
+  const dates = await getFileModifiedDates(file);
+  setBatchCreatedDateFromFile(dates);
   try{
     let text = "";
     const name = file.name.toLowerCase();
@@ -1850,6 +1995,24 @@ dropZone.addEventListener("drop", (e)=>{
   if(file) handleExamFile(file);
 });
 
+// 파일 업로드 시: 파일의 최종 수정일을 생성일자로 (탐색기 '수정한 날짜' 우선, 없으면 파일 안의 수정일)
+function setBatchCreatedDateFromFile(dates){
+  const input = document.getElementById("batch_createdDate");
+  const note = document.getElementById("batch_createdDateNote");
+  const main = dates.saved || dates.inner || todayStr();
+  input.value = main;
+  note.innerHTML = "";
+  const src = dates.saved ? "파일의 최종 수정일" : (dates.inner ? "파일 안에 기록된 수정일" : "오늘 날짜(파일 날짜를 읽지 못함)");
+  note.append(src + "로 입력했어요. ");
+  if(dates.saved && dates.inner && dates.inner !== dates.saved){
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn small ghost";
+    b.textContent = "파일 안에 기록된 수정일 " + dates.inner + "로 바꾸기";
+    b.addEventListener("click", ()=>{ input.value = dates.inner; note.textContent = "파일 안에 기록된 수정일로 입력했어요."; });
+    note.append(b);
+  }
+}
+
 // ---------- batch modal ----------
 const overlayBatch = document.getElementById("overlayBatch");
 const TEMPLATE = "[영역] 의사소통능력\n[출처] \n[유형] 미정\n[세부유형] \n[문제] \n[지문] \n[보기]\n1) \n2) \n3) \n4) \n5) \n[정답] \n[난이도] 미정\n=====\n";
@@ -1860,6 +2023,8 @@ document.getElementById("openBatch").addEventListener("click", ()=>{
   document.getElementById("batchResult").innerHTML="";
   document.getElementById("batchConfirmRow").style.display="none";
   ["batch_usageInst","batch_usageWhen","batch_usageGrade"].forEach(id=>document.getElementById(id).value="");
+  document.getElementById("batch_createdDate").value = todayStr();
+  document.getElementById("batch_createdDateNote").textContent = "파일을 올리면 그 파일의 최종 수정일로 바뀌어요.";
   overlayBatch.classList.add("open");
 });
 document.getElementById("cancelBatch").addEventListener("click", ()=>overlayBatch.classList.remove("open"));
@@ -2390,6 +2555,7 @@ document.getElementById("registerAllOk").addEventListener("click", async ()=>{
   const uWhen = document.getElementById("batch_usageWhen").value.trim();
   const uGrade = document.getElementById("batch_usageGrade").value.trim();
   const commonUsageLog = (uInst||uWhen||uGrade) ? [{institution:uInst, when:uWhen, grade:uGrade}] : [];
+  const batchCreatedDate = document.getElementById("batch_createdDate").value || todayStr();
   let count = 0;
   for(const item of batchParsed){
     if(item._skip) continue;
@@ -2401,7 +2567,7 @@ document.getElementById("registerAllOk").addEventListener("click", async ()=>{
       continue;
     }
     const hasImage = (item.images||[]).length > 0;
-    await addNew({domain:item.domain, source:item.source, stem:item.stem, passage:item.passage, choices:item.choices, answer:item.answer, difficulty:item.difficulty, type:item.type||"미정", subType:item.subType||"", images:item.images||[], usageLog: commonUsageLog, needsImage: item.needsImage && !hasImage, examQuestionNumber: (item.examQuestionNumber!==undefined ? item.examQuestionNumber : null)});
+    await addNew({domain:item.domain, source:item.source, stem:item.stem, passage:item.passage, choices:item.choices, answer:item.answer, difficulty:item.difficulty, type:item.type||"미정", subType:item.subType||"", images:item.images||[], usageLog: commonUsageLog, createdDate: batchCreatedDate, needsImage: item.needsImage && !hasImage, examQuestionNumber: (item.examQuestionNumber!==undefined ? item.examQuestionNumber : null)});
     item._skip = true;
     count++;
   }
