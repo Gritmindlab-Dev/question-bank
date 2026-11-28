@@ -39,8 +39,6 @@ const NEW_DOMAIN_CODE = { "의사소통능력":"COM","수리능력":"NUM","문�
 const NEW_DOMAIN_COLORS = {
   "자기관리능력":{c:"var(--d6)",bg:"var(--d6-bg)"}, "디지털능력":{c:"var(--d8)",bg:"var(--d8-bg)"}
 };
-// 이름이 같은 영역은 자동 연결 대상
-const SAME_NAME_AREAS = ["의사소통능력","수리능력","문제해결능력","대인관계능력","직업윤리"];
 function newDomainColor(d){ return DOMAIN_COLORS[d] || NEW_DOMAIN_COLORS[d] || {c:'#888',bg:'#eee'}; }
 function areaLabel(q){ return q.domain || q.domainNew || "미분류"; }
 // 영역 필터 값: "old:영역" / "new:영역" / "new:" (직업공통능력 미분류) / "" (전체)
@@ -49,6 +47,8 @@ try { if(localStorage.getItem("qb_frameworkTab")==="new") frameworkTab = "new"; 
 function setFrameworkTab(t){ frameworkTab = t; try{ localStorage.setItem("qb_frameworkTab", t); }catch(e){} }
 function matchDomainFilter(q, f){
   if(!f) return true;
+  if(f === "old:*") return !!q.domain;
+  if(f === "new:*") return !!q.domainNew;
   if(f.startsWith("old:")) return (q.domain||"") === f.slice(4);
   if(f.startsWith("new:")) return (q.domainNew||"") === f.slice(4);
   return q.domain === f; // 예전 형식 호환
@@ -577,31 +577,23 @@ function renderStats(){
     '<button type="button" class="statchip total'+(curDomain===""?" active":"")+'" data-statdom="">전체 <b>'+allQuestions.length+'</b>문항</button>'+
     '</div>'+
     '<div class="fwtabs">'+
-      '<button type="button" class="fwtab'+(!isNew?" active":"")+'" data-fwtab="old">(구)직업기초능력 <span>10개 영역</span></button>'+
-      '<button type="button" class="fwtab'+(isNew?" active":"")+'" data-fwtab="new">직업공통능력 <span>7개 영역 · 2026 개편</span></button>'+
+      '<button type="button" class="fwtab'+(!isNew?" active":"")+'" data-fwtab="old">(구)직업기초능력 <b>'+allQuestions.filter(q=>q.domain).length+'</b> <span>10개 영역</span></button>'+
+      '<button type="button" class="fwtab'+(isNew?" active":"")+'" data-fwtab="new">직업공통능력 <b>'+allQuestions.filter(q=>q.domainNew).length+'</b> <span>7개 영역 · 2026 개편</span></button>'+
     '</div>'+
     '<div class="statline">';
   areas.forEach(d=>{ html += chip(prefix+d, d, count[d]||0, (count[d]?"":" zero")); });
-  const none = count[""]||0;
-  if(isNew || none) html += chip(prefix, "미분류", none, " unassigned");
   html += '</div>';
   if(isNew){
-    const linkable = allQuestions.filter(q=>!q.domainNew && SAME_NAME_AREAS.includes(q.domain)).length;
-    html += '<div class="fwnote">직업공통능력 영역은 문항마다 따로 지정해요. 상세보기·편집·일괄 편집에서 바꿀 수 있어요.'+
-      (linkable ? ' <button type="button" class="btn small ghost" id="autoLinkNewBtn">이름이 같은 영역 '+linkable+'문항 자동 연결</button>' : '')+
-      '</div>';
+    html += '<div class="fwnote">직업공통능력으로 분류한 문항만 보여요. 기존 (구)직업기초능력 문항의 분류는 그대로 유지됩니다.</div>';
   }
   document.getElementById("statrow").innerHTML = html;
   document.getElementById("statrow").querySelectorAll("button[data-fwtab]").forEach(btn=>{
     btn.addEventListener("click", ()=>{
       setFrameworkTab(btn.getAttribute("data-fwtab"));
-      const f = document.getElementById("domainFilter").value;
-      if(f && !f.startsWith(frameworkTab+":")) document.getElementById("domainFilter").value = "";
+      document.getElementById("domainFilter").value = frameworkTab+":*";
       refreshAfterFilterChange();
     });
   });
-  const autoBtn = document.getElementById("autoLinkNewBtn");
-  if(autoBtn) autoBtn.addEventListener("click", autoLinkSameNameAreas);
   document.getElementById("totalCount").textContent = allQuestions.length;
 
   const idListEl = document.getElementById("existingQIdList");
@@ -614,8 +606,8 @@ function renderStats(){
   const domSel = document.getElementById("domainFilter");
   const cur = domSel.value;
   domSel.innerHTML = '<option value="">영역 전체</option>'+
-    '<optgroup label="(구)직업기초능력">'+OLD_AREAS.map(d=>'<option value="old:'+d+'">'+d+'</option>').join('')+'</optgroup>'+
-    '<optgroup label="직업공통능력">'+NEW_AREAS.map(d=>'<option value="new:'+d+'">'+d+'</option>').join('')+'<option value="new:">미분류</option></optgroup>';
+    '<optgroup label="(구)직업기초능력"><option value="old:*">(구)직업기초능력 전체</option>'+OLD_AREAS.map(d=>'<option value="old:'+d+'">'+d+'</option>').join('')+'</optgroup>'+
+    '<optgroup label="직업공통능력"><option value="new:*">직업공통능력 전체</option>'+NEW_AREAS.map(d=>'<option value="new:'+d+'">'+d+'</option>').join('')+'</optgroup>';
   domSel.value = cur;
   if(domSel.value !== cur) domSel.value = "";
 
@@ -653,23 +645,6 @@ function refreshAfterFilterChange(){
   } else {
     renderTable();
   }
-}
-
-// 직업공통능력 미분류 문항 중, (구)영역 이름이 직업공통능력에도 그대로 있는 문항을 같은 이름으로 연결
-async function autoLinkSameNameAreas(){
-  const targets = allQuestions.filter(q=>!q.domainNew && SAME_NAME_AREAS.includes(q.domain));
-  if(!targets.length) return;
-  if(!confirm("직업공통능력 영역이 비어 있는 "+targets.length+"문항을 (구)영역과 같은 이름으로 연결할까요?\n("+SAME_NAME_AREAS.join(", ")+")\n\n자원관리·조직이해·정보·기술·자기개발능력 문항은 그대로 미분류로 남아요.")) return;
-  const btn = document.getElementById("autoLinkNewBtn");
-  if(btn){ btn.disabled = true; btn.textContent = "연결 중..."; }
-  let done = 0;
-  for(const q of targets){
-    await updateDoc(doc(db, QUESTIONS_COL, q.id), { domainNew: q.domain, updatedAt: Date.now() });
-    q.domainNew = q.domain;
-    done++;
-    if(btn && done % 20 === 0) btn.textContent = "연결 중... "+done+"/"+targets.length;
-  }
-  renderTable();
 }
 
 function getFiltered(){
