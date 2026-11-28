@@ -44,6 +44,17 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .statchip.active{background:var(--primary-2);border-color:transparent;color:#fff;}
 .statchip.active b{color:#fff;}
 .statchip b{font-family:var(--mono);color:var(--ink);font-size:13px;}
+.statrow{flex-direction:column;align-items:stretch;gap:10px;}
+.statline{display:flex;gap:10px;flex-wrap:wrap;}
+.statchip.zero{opacity:.55;}
+.statchip.unassigned{border-style:dashed;}
+.fwtabs{display:flex;gap:0;border-bottom:2px solid var(--line);margin-top:4px;}
+.fwtab{background:none;border:none;border-bottom:3px solid transparent;margin-bottom:-2px;padding:9px 18px;font-family:inherit;font-size:13.5px;font-weight:700;color:var(--muted);cursor:pointer;}
+.fwtab span{font-weight:400;font-size:11.5px;margin-left:4px;}
+.fwtab.active{color:var(--primary-2);border-bottom-color:var(--primary-2);}
+.fwnote{font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.areacell .subdom{font-size:10.5px;color:var(--muted);margin-top:3px;white-space:nowrap;}
+.domchip.none{color:var(--muted);background:transparent;border:1px dashed var(--line);}
 
 .viewToggle{display:flex;gap:6px;margin-bottom:14px;}
 .viewToggle button{border:1.5px solid var(--line);background:var(--card);border-radius:9px;padding:8px 14px;font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer;font-family:inherit;}
@@ -233,12 +244,11 @@ table.dataTable td{color:#333B4D;}
     <div class="grid">
       <div class="sidecard">
         <span class="domain-chip" id="domainChip">영역</span>
-        <div class="field"><label>영역 (변경 가능)</label>
-          <select id="domainSelect">
-            <option>의사소통능력</option><option>수리능력</option><option>문제해결능력</option>
-            <option>자기개발능력</option><option>자원관리능력</option><option>대인관계능력</option>
-            <option>정보능력</option><option>기술능력</option><option>조직이해능력</option><option>직업윤리</option>
-          </select>
+        <div class="field"><label>(구)직업기초능력 영역</label>
+          <select id="domainSelect"><option value="">(해당 없음)</option><option>의사소통능력</option><option>수리능력</option><option>문제해결능력</option><option>자원관리능력</option><option>조직이해능력</option><option>정보능력</option><option>기술능력</option><option>자기개발능력</option><option>대인관계능력</option><option>직업윤리</option></select>
+        </div>
+        <div class="field"><label>직업공통능력 영역 <span style="font-weight:400;color:var(--muted);">2026 개편</span></label>
+          <select id="domainNewSelect"><option value="">미분류</option><option>의사소통능력</option><option>수리능력</option><option>문제해결능력</option><option>자기관리능력</option><option>대인관계능력</option><option>디지털능력</option><option>직업윤리</option></select>
         </div>
         <div class="field"><label>ID</label><div class="val" id="qid">-</div>
           <div id="idMismatchBox" style="display:none;margin-top:6px;font-size:11px;color:var(--warn);">
@@ -312,12 +322,11 @@ table.dataTable td{color:#333B4D;}
     <h2 id="singleTitle">새 문제 추가</h2>
     <div class="modalsub">문제+지문 내용이 기존 문항과 70% 이상 유사하면 등록이 차단돼요.</div>
     <div class="formgrid2">
-      <div class="formrow"><label>영역</label>
-        <select id="f_domain">
-          <option>의사소통능력</option><option>수리능력</option><option>문제해결능력</option>
-          <option>자기개발능력</option><option>자원관리능력</option><option>대인관계능력</option>
-          <option>정보능력</option><option>기술능력</option><option>조직이해능력</option><option>직업윤리</option>
-        </select>
+      <div class="formrow"><label>직업공통능력 영역 (2026)</label>
+        <select id="f_domainNew"><option value="">미분류</option><option>의사소통능력</option><option>수리능력</option><option>문제해결능력</option><option>자기관리능력</option><option>대인관계능력</option><option>디지털능력</option><option>직업윤리</option></select>
+      </div>
+      <div class="formrow"><label>(구)직업기초능력 영역</label>
+        <select id="f_domain"><option value="">(해당 없음)</option><option>의사소통능력</option><option>수리능력</option><option>문제해결능력</option><option>자원관리능력</option><option>조직이해능력</option><option>정보능력</option><option>기술능력</option><option>자기개발능력</option><option>대인관계능력</option><option>직업윤리</option></select>
       </div>
       <div class="formrow"><label>출처(자료/기관)</label><input id="f_source" placeholder="예: 한신대 모의고사"></div>
     </div>
@@ -510,13 +519,11 @@ table.dataTable td{color:#333B4D;}
     <div class="modalsub"><span id="bulkModalCount">0</span>개 문항에 적용됩니다. 바꾸지 않을 항목은 비워두거나 "변경 안 함"으로 두세요.</div>
 
     <div class="formgrid2">
-      <div class="formrow"><label>영역</label>
-        <select id="bulk_domain">
-          <option value="">변경 안 함</option>
-          <option>의사소통능력</option><option>수리능력</option><option>문제해결능력</option>
-          <option>자기개발능력</option><option>자원관리능력</option><option>대인관계능력</option>
-          <option>정보능력</option><option>기술능력</option><option>조직이해능력</option><option>직업윤리</option>
-        </select>
+      <div class="formrow"><label>(구)직업기초능력 영역</label>
+        <select id="bulk_domain"><option value="">변경 안 함</option><option value="__none">(해당 없음)으로</option><option>의사소통능력</option><option>수리능력</option><option>문제해결능력</option><option>자원관리능력</option><option>조직이해능력</option><option>정보능력</option><option>기술능력</option><option>자기개발능력</option><option>대인관계능력</option><option>직업윤리</option></select>
+      </div>
+      <div class="formrow"><label>직업공통능력 영역</label>
+        <select id="bulk_domainNew"><option value="">변경 안 함</option><option value="__none">미분류로</option><option>의사소통능력</option><option>수리능력</option><option>문제해결능력</option><option>자기관리능력</option><option>대인관계능력</option><option>디지털능력</option><option>직업윤리</option></select>
       </div>
       <div class="formrow"><label>난이도</label>
         <select id="bulk_difficulty">
