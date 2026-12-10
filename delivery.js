@@ -29,7 +29,7 @@ export function blankDelivery() {
   return {
     id: "", school: "", target: "", contactName: "", contactPhone: "", contactEmail: "",
     examTitle: "", framework: "old", edition: "기본형", mode: "OMR", copies: "", applicants: "",
-    orderDate: today(), deliveryDate: "", examDate: "", timeLimit: "",
+    orderDate: today(), deliveryDate: "", examPlannedDate: "", examDate: "", timeLimit: "",
     items: [],
     explanation: { included: true, methods: ["해설지(PDF/한글)"], date: "", link: "", note: "" },
     reports: { student: false, school: false, sent: false, sentDate: "", dueDate: "" },
@@ -63,7 +63,9 @@ function base64ToBlob(b64, type) {
 const fmtSize = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(n / 1024)) + "KB";
 
 // 응시일 기준 정렬 키 (응시일이 없으면 맨 뒤)
-export function examSortKey(d) { return d.examDate || "9999-99-99"; }
+// 응시일이 없으면 응시 예정일로
+export function examDay(d) { return (d && (d.examDate || d.examPlannedDate)) || ""; }
+export function examSortKey(d) { return examDay(d) || "9999-99-99"; }
 
 // 납품번호: D연도-001 (주문일 기준 연도)
 export function nextDeliveryId(list, orderDate) {
@@ -77,7 +79,7 @@ export function nextDeliveryId(list, orderDate) {
 // 이 납품이 각 문항에 남길 사용 이력 한 줄
 export function usageEntryFor(d, item) {
   return {
-    institution: d.school || "", when: d.examDate || d.deliveryDate || d.orderDate || "",
+    institution: d.school || "", when: examDay(d) || d.deliveryDate || d.orderDate || "",
     grade: d.target || "", deliveryId: d.id, no: item.no, examTitle: d.examTitle || ""
   };
 }
@@ -160,7 +162,7 @@ export function addBusinessDays(dateStr, n) {
   return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate());
 }
 export const REPORT_BUSINESS_DAYS = 14;
-export function reportDueDate(d) { return addBusinessDays(d && d.examDate, REPORT_BUSINESS_DAYS); }
+export function reportDueDate(d) { return addBusinessDays(examDay(d), REPORT_BUSINESS_DAYS); }
 // 시험 시간 = 문항 수 + 10분
 export function timeLimitFor(count) { return count ? Number(count) + 10 : ""; }
 
@@ -184,7 +186,7 @@ export function answerKeyText(items, getQ) {
   }).join("  ");
 }
 
-export const CSV_HEAD = ["납품번호", "학교·기관", "대상", "시험명", "체계", "형태", "시험방식", "문항수", "납품부수", "응시인원", "발주일", "납품일", "응시일", "해설", "해설방식", "해설제공일", "해설링크", "학생용보고서", "학교용보고서", "보고서발송예정일", "보고서발송일", "상태", "견적일", "사업자구분", "공급가액", "부가세", "합계", "견적단가", "견적서링크", "담당자", "연락처", "문항구성(번호-ID)", "첨부파일", "메모"];
+export const CSV_HEAD = ["납품번호", "학교·기관", "대상", "시험명", "체계", "형태", "시험방식", "문항수", "납품부수", "응시인원", "발주일", "발송일", "응시예정일", "응시일", "해설", "해설방식", "해설제공일", "해설링크", "학생용보고서", "학교용보고서", "보고서발송예정일", "보고서발송일", "상태", "견적일", "사업자구분", "공급가액", "부가세", "합계", "견적단가", "견적서링크", "담당자", "연락처", "문항구성(번호-ID)", "첨부파일", "메모"];
 
 // CSV 한 줄씩 나누기 (따옴표·줄바꿈 포함 칸 처리, 맨 앞 BOM 제거)
 export function parseCsv(text) {
@@ -231,6 +233,8 @@ export function csvRecordToDelivery(rec, before) {
   set("발주일", v => d.orderDate = normDate(v) || d.orderDate);
   set("납품일", v => d.deliveryDate = normDate(v));
   set("응시일", v => d.examDate = normDate(v));
+  set("응시예정일", v => d.examPlannedDate = normDate(v));
+  set("발송일", v => d.deliveryDate = normDate(v));
   set("해설", v => d.explanation.included = yes(v));
   set("해설방식", v => d.explanation.methods = v.split(/[\/,]/).map(x => x.trim()).filter(Boolean));
   set("해설제공일", v => d.explanation.date = normDate(v));
@@ -281,7 +285,7 @@ export function initDelivery(ctx) {
   // ---------- 목록 ----------
   function fillYearFilter() {
     const sel = $("dvYear"); const cur = sel.value;
-    const years = [...new Set(deliveries.map(d => (d.examDate || d.orderDate || "").slice(0, 4)).filter(Boolean))].sort().reverse();
+    const years = [...new Set(deliveries.map(d => (examDay(d) || d.orderDate || "").slice(0, 4)).filter(Boolean))].sort().reverse();
     sel.innerHTML = '<option value="">연도 전체</option>' + years.map(y => '<option>' + y + '</option>').join("");
     sel.value = years.includes(cur) ? cur : "";
   }
@@ -291,11 +295,11 @@ export function initDelivery(ctx) {
     const sort = $("dvSort").value;
     const cmp = {
       examAsc: (a, b) => examSortKey(a).localeCompare(examSortKey(b)) || a.id.localeCompare(b.id),
-      examDesc: (a, b) => (b.examDate || "").localeCompare(a.examDate || "") || b.id.localeCompare(a.id),
+      examDesc: (a, b) => examDay(b).localeCompare(examDay(a)) || b.id.localeCompare(a.id),
       order: (a, b) => (b.orderDate || "").localeCompare(a.orderDate || "") || b.id.localeCompare(a.id)
     }[sort] || ((a, b) => 0);
     return deliveries.slice().sort(cmp).filter(d => {
-      if (yr && !(d.examDate || d.orderDate || "").startsWith(yr)) return false;
+      if (yr && !(examDay(d) || d.orderDate || "").startsWith(yr)) return false;
       if (st && d.status !== st) return false;
       if (kw && ![d.id, d.school, d.examTitle, d.target, d.contactName, d.memo].join(" ").toLowerCase().includes(kw)) return false;
       return true;
@@ -321,13 +325,14 @@ export function initDelivery(ctx) {
       return;
     }
     const fmt = (v) => v ? esc(v.replace(/-/g, ".")) : '<span style="color:var(--muted)">-</span>';
-    let html = '<table class="qtable dvtable"><thead><tr><th>응시일</th><th>납품일</th><th>학교(기관)</th><th>시험명</th><th>시험 유형</th><th>문항</th><th>부수</th><th>해설</th><th>견적</th><th>상태</th></tr></thead><tbody>';
+    let html = '<table class="qtable dvtable"><thead><tr><th>발주일</th><th>발송일</th><th>응시일</th><th>학교(기관)</th><th>시험명</th><th>시험 유형</th><th>문항</th><th>부수</th><th>해설</th><th>견적</th><th>상태</th></tr></thead><tbody>';
     list.forEach(d => {
       const ex = d.explanation || {};
       const files = (d.attachments || []).length;
       html += '<tr data-dvid="' + esc(d.id) + '" title="' + esc(d.id) + '">' +
-        '<td class="datecell"><b>' + fmt(d.examDate) + '</b></td>' +
+        '<td class="datecell">' + fmt(d.orderDate) + '</td>' +
         '<td class="datecell">' + fmt(d.deliveryDate) + '</td>' +
+        '<td class="datecell"><b>' + (d.examDate ? fmt(d.examDate) : (d.examPlannedDate ? '<span class="dvplanned">' + fmt(d.examPlannedDate) + ' 예정</span>' : fmt(""))) + '</b></td>' +
         '<td><b>' + esc(d.school || "-") + '</b>' + (d.target ? ' <span class="subdom">' + esc(d.target) + '</span>' : '') + '</td>' +
         '<td>' + esc(d.examTitle || "-") + (files ? ' <span class="dvkind" title="첨부 파일">📎' + files + '</span>' : '') + '</td>' +
         '<td style="font-size:11.5px;white-space:nowrap;">' + (d.framework === "new" ? "직업공통" : "(구)직업기초") + ' · ' + esc((d.edition || "").replace("(학교 로고)", "")) + ' · ' + esc(d.mode || "") + '</td>' +
@@ -355,8 +360,8 @@ export function initDelivery(ctx) {
       by[name] = ds;
     });
     const names = Object.keys(by).sort((a, b) => {
-      const la = by[a].map(d => d.examDate || d.orderDate || "").sort().pop() || "";
-      const lb = by[b].map(d => d.examDate || d.orderDate || "").sort().pop() || "";
+      const la = by[a].map(d => examDay(d) || d.orderDate || "").sort().pop() || "";
+      const lb = by[b].map(d => examDay(d) || d.orderDate || "").sort().pop() || "";
       return lb.localeCompare(la) || a.localeCompare(b);
     });
     let html = '<div class="dvschools">';
@@ -368,7 +373,7 @@ export function initDelivery(ctx) {
         '<span>납품 ' + ds.length + '건 · ' + copies.toLocaleString() + '부 · 출제 문항 ' + qset.size + '개 · ' + won(ds.reduce((n, d) => n + totalAmount(d), 0)) + '</span></div>' +
         '<table class="qtable dvtable"><tbody>' + ds.map(d =>
           '<tr data-dvid="' + esc(d.id) + '"><td class="idcell">' + esc(d.id) + '</td><td>' + esc(d.examTitle || "-") + (d.target ? ' <span class="subdom">' + esc(d.target) + '</span>' : '') + '</td>' +
-          '<td class="datecell">응시 ' + esc(d.examDate || "-") + '</td><td class="datecell">' + (Number(d.copies) || 0).toLocaleString() + '부</td><td class="datecell">' + (d.items || []).length + '문항</td>' +
+          '<td class="datecell">응시 ' + esc(d.examDate || (d.examPlannedDate ? d.examPlannedDate + "(예정)" : "-")) + '</td><td class="datecell">' + (Number(d.copies) || 0).toLocaleString() + '부</td><td class="datecell">' + (d.items || []).length + '문항</td>' +
           '<td>' + statusChip(d.status) + '</td></tr>').join("") + '</tbody></table></div>';
     });
     html += '</div>';
@@ -466,12 +471,12 @@ export function initDelivery(ctx) {
       '</section>' +
 
       '<section class="dvcard"><h3>일정</h3><div class="formgrid2">' +
-        field("발주일", "orderDate", { type: "date" }) +
-        field("납품일", "deliveryDate", { type: "date" }) +
+        field("발주일(견적일)", "orderDate", { type: "date" }) +
+        field("발송일", "deliveryDate", { type: "date" }) +
+        field("응시 예정일", "examPlannedDate", { type: "date" }) +
         field("응시일", "examDate", { type: "date" }) +
         '<div class="formrow"><label>보고서 발송 예정일 <span style="font-weight:400">(응시일 + 영업일 ' + REPORT_BUSINESS_DAYS + '일)</span></label><div class="dvdue" id="dvDue"></div></div>' +
-        '<div class="formrow"><label>보고서 실제 발송</label><label class="dvcheck dvsent"><input type="checkbox" data-k="reports.sent"' + (d.reports.sent ? " checked" : "") + '> 발송 완료</label></div>' +
-        field("실제 발송일", "reports.sentDate", { type: "date" }) +
+        '<div class="formrow"><label>보고서 발송일 <label class="dvcheck dvsent" style="margin:0 0 0 8px;"><input type="checkbox" data-k="reports.sent"' + (d.reports.sent ? " checked" : "") + '> 발송 완료</label></label><input type="date" data-k="reports.sentDate" value="' + esc(d.reports.sentDate || "") + '"></div>' +
       '</div></section>' +
 
       '<section class="dvcard"><h3>해설 및 보고서</h3>' +
@@ -523,7 +528,7 @@ export function initDelivery(ctx) {
         o[keys[keys.length - 1]] = el.type === "checkbox" ? el.checked : el.value;
         const k = el.getAttribute("data-k");
         if (k === "school") renderItems();
-        if (k === "examDate") renderDue();
+        if (k === "examDate" || k === "examPlannedDate") renderDue();
         if (k === "reports.sent" && el.checked && !editing.reports.sentDate) {
           editing.reports.sentDate = today();
           const sd = document.querySelector('[data-k="reports.sentDate"]'); if (sd) sd.value = editing.reports.sentDate;
@@ -596,7 +601,7 @@ export function initDelivery(ctx) {
     const due = reportDueDate(editing);
     editing.reports.dueDate = due;
     const late = due && !editing.reports.sent && due < today();
-    box.innerHTML = due ? '<b' + (late ? ' style="color:var(--danger)"' : '') + '>' + esc(due) + '</b>' + (late ? ' <span class="dvwarn">지남</span>' : '') : '<span style="color:var(--muted)">응시일을 넣으면 자동으로 계산돼요</span>';
+    box.innerHTML = due ? '<b' + (late ? ' style="color:var(--danger)"' : '') + '>' + esc(due) + '</b>' + (!editing.examDate ? ' <span class="dvcount">(응시 예정일 기준)</span>' : '') + (late ? ' <span class="dvwarn">지남</span>' : '') : '<span style="color:var(--muted)">응시(예정)일을 넣으면 자동으로 계산돼요</span>';
   }
   function renderQuoteSum() {
     renderDue();
@@ -1087,7 +1092,7 @@ export function initDelivery(ctx) {
   }
   function downloadTemplate() {
     const ex = { "학교·기관": "수도전기공업고등학교", "대상": "3학년", "시험명": "2026 NCS 실전 모의고사 1회", "체계": "(구)직업기초능력", "형태": "기본형", "시험방식": "OMR",
-      "납품부수": "120", "응시인원": "120", "발주일": "2026-11-20", "납품일": "2026-12-01", "응시일": "2026-12-20", "해설": "O", "해설방식": "해설지(PDF/한글)",
+      "납품부수": "120", "응시인원": "120", "발주일": "2026-11-20", "발송일": "2026-12-01", "응시예정일": "2026-12-20", "응시일": "", "해설": "O", "해설방식": "해설지(PDF/한글)",
       "학생용보고서": "O", "학교용보고서": "O", "상태": "응시 완료", "견적일": "2026-11-20", "사업자구분": "과세", "공급가액": "1000000", "담당자": "홍길동", "연락처": "010-0000-0000", "메모": "예시 줄 — 지우고 쓰세요" };
     downloadCsv("납품기록_양식.csv", [CSV_HEAD, CSV_HEAD.map(h => ex[h] || "")]);
   }
@@ -1096,7 +1101,7 @@ export function initDelivery(ctx) {
     filtered().forEach(d => {
       const ex = d.explanation || {}, rp = d.reports || {};
       rows.push([d.id, d.school, d.target, d.examTitle, d.framework === "new" ? "직업공통능력" : "(구)직업기초능력", d.edition, d.mode, (d.items || []).length, d.copies, d.applicants,
-        d.orderDate, d.deliveryDate, d.examDate, ex.included ? "O" : "X", (ex.methods || []).join("/"), ex.date, ex.link, rp.student ? "O" : "", rp.school ? "O" : "", reportDueDate(d), rp.sentDate,
+        d.orderDate, d.deliveryDate, d.examPlannedDate || "", d.examDate, ex.included ? "O" : "X", (ex.methods || []).join("/"), ex.date, ex.link, rp.student ? "O" : "", rp.school ? "O" : "", reportDueDate(d), rp.sentDate,
         d.status, (d.quote || {}).date, (d.quote || {}).bizType, (d.quote || {}).supply, (d.quote || {}).vat, totalAmount(d) || "", linesSummary((d.quote || {}).lines), (d.quote || {}).link, d.contactName, d.contactPhone, (d.items || []).map(i => i.no + "-" + i.qid).join(" "), (d.attachments || []).map(f => "[" + f.kind + "] " + f.name).join(" / "), d.memo]);
     });
     downloadCsv("납품기록_" + today() + ".csv", rows);
