@@ -28,7 +28,7 @@ const today = () => ymd(new Date());
 export function blankDelivery() {
   return {
     id: "", school: "", target: "", contactName: "", contactPhone: "", contactEmail: "",
-    examTitle: "", framework: "old", edition: "기본형", mode: "OMR", copies: "", applicants: "", questionCount: "",
+    examTitle: "", framework: "old", edition: "기본형", mode: "OMR", copies: "", applicants: "", questionCount: "", examType: "",
     orderDate: today(), deliveryDate: "", examPlannedDate: "", examDate: "", timeLimit: "",
     items: [],
     explanation: { included: true, methods: ["해설지(PDF/한글)"], date: "", link: "", note: "" },
@@ -188,7 +188,7 @@ export function answerKeyText(items, getQ) {
   }).join("  ");
 }
 
-export const CSV_HEAD = ["납품번호", "학교 및 기관", "대상", "시험명", "체계", "형태", "시험방식", "문항수", "납품부수", "응시인원", "발주일", "발송일", "응시예정일", "응시일", "해설", "해설방식", "해설제공일", "해설링크", "학생용보고서", "학교용보고서", "보고서발송예정일", "보고서발송일", "상태", "견적일", "사업자구분", "공급가액", "부가세", "합계", "견적단가", "견적서링크", "담당자", "연락처", "문항구성(번호-ID)", "첨부파일", "메모"];
+export const CSV_HEAD = ["납품번호", "학교 및 기관", "대상", "시험명", "시험유형", "체계", "형태", "시험방식", "문항수", "납품부수", "응시인원", "발주일", "발송일", "응시예정일", "응시일", "해설", "해설방식", "해설제공일", "해설링크", "학생용보고서", "학교용보고서", "보고서발송예정일", "보고서발송일", "상태", "견적일", "사업자구분", "공급가액", "부가세", "합계", "견적단가", "견적서링크", "담당자", "연락처", "문항구성(번호-ID)", "첨부파일", "메모"];
 
 // CSV 한 줄씩 나누기 (따옴표·줄바꿈 포함 칸 처리, 맨 앞 BOM 제거)
 export function parseCsv(text) {
@@ -227,6 +227,7 @@ export function csvRecordToDelivery(rec, before) {
   const set = (k, fn) => { if (has(k)) fn(String(rec[k]).trim()); };
   set("학교·기관", v => d.school = v); set("학교 및 기관", v => d.school = v); set("학교", v => d.school = v);
   set("대상", v => d.target = v); set("시험명", v => d.examTitle = v);
+  set("시험유형", v => d.examType = v);
   set("체계", v => d.framework = /공통/.test(v) ? "new" : "old");
   set("형태", v => d.edition = /맞춤/.test(v) ? "맞춤형(학교 로고)" : "기본형");
   set("시험방식", v => d.mode = /OMR/i.test(v) && /CBT/i.test(v) ? "OMR+CBT" : (/CBT/i.test(v) ? "CBT" : "OMR"));
@@ -304,7 +305,7 @@ export function initDelivery(ctx) {
     return deliveries.slice().sort(cmp).filter(d => {
       if (yr && !(examDay(d) || d.orderDate || "").startsWith(yr)) return false;
       if (st && d.status !== st) return false;
-      if (kw && ![d.id, d.school, d.examTitle, d.target, d.contactName, d.memo].join(" ").toLowerCase().includes(kw)) return false;
+      if (kw && ![d.id, d.school, d.examTitle, d.examType, d.target, d.contactName, d.memo].join(" ").toLowerCase().includes(kw)) return false;
       return true;
     });
   }
@@ -328,7 +329,7 @@ export function initDelivery(ctx) {
       return;
     }
     const fmt = (v) => v ? esc(v.replace(/-/g, ".")) : '<span style="color:var(--muted)">-</span>';
-    let html = '<table class="qtable dvtable"><thead><tr><th>발주일</th><th>발송일</th><th>응시일</th><th>학교(기관)</th><th>시험명</th><th>시험 유형</th><th>문항</th><th>부수</th><th>해설</th><th>견적</th><th>상태</th></tr></thead><tbody>';
+    let html = '<table class="qtable dvtable"><thead><tr><th>발주일</th><th>발송일</th><th>응시일</th><th>학교 및 기관</th><th>시험명</th><th class="dvtypecol">시험 유형</th><th>문항</th><th>부수</th><th>견적</th><th>상태</th></tr></thead><tbody>';
     list.forEach(d => {
       const ex = d.explanation || {};
       const files = (d.attachments || []).length;
@@ -338,12 +339,10 @@ export function initDelivery(ctx) {
         '<td class="datecell"><b>' + (d.examDate ? fmt(d.examDate) : (d.examPlannedDate ? '<span class="dvplanned">' + fmt(d.examPlannedDate) + ' 예정</span>' : fmt(""))) + '</b></td>' +
         '<td><b>' + esc(d.school || "-") + '</b>' + (d.target ? ' <span class="subdom">' + esc(d.target) + '</span>' : '') + '</td>' +
         '<td>' + esc(d.examTitle || "-") + (files ? ' <span class="dvkind" title="첨부 파일">📎' + files + '</span>' : '') + '</td>' +
-        '<td style="font-size:11.5px;white-space:nowrap;">' + (d.framework === "new" ? "직업공통" : "(구)직업기초") + ', ' + esc((d.edition || "").replace("(학교 로고)", "")) + ', ' + esc(d.mode || "") + '</td>' +
+        '<td class="dvtypecol">' + (d.examType ? '<b>' + esc(d.examType) + '</b>' : '<span style="color:var(--muted)">' + (d.framework === "new" ? "직업공통" : "(구)직업기초") + ', ' + esc((d.edition || "").replace("(학교 로고)", "")) + ', ' + esc(d.mode || "") + '</span>') + '</td>' +
         '<td class="datecell">' + (questionCountOf(d) || "-") + '</td>' +
         '<td class="datecell">' + (d.copies !== "" && d.copies != null ? Number(d.copies).toLocaleString() : "-") + '</td>' +
-        '<td style="font-size:11.5px;">' + (ex.included ? esc((ex.methods || []).map(m => m.replace(/\(.*\)/, "")).join(", ") || "포함") : '<span style="color:var(--muted)">없음</span>') + '</td>' +
-        '<td class="datecell">' + (totalAmount(d) ? won(totalAmount(d)) : '<span style="color:var(--muted)">-</span>') +
-          (((d.quote || {}).lines || []).length ? '<div class="subdom">' + esc(linesSummary(d.quote.lines)) + '</div>' : '') + '</td>' +
+        '<td class="datecell">' + (totalAmount(d) ? won(totalAmount(d)) : '<span style="color:var(--muted)">-</span>') + '</td>' +
         '<td>' + statusChip(d.status) + '</td></tr>';
     });
     html += '</tbody></table>';
@@ -446,6 +445,7 @@ export function initDelivery(ctx) {
           field("사업자 구분", "quote.bizType", { type: "select", options: [["과세", "과세 (부가세 10%)"], ["면세", "면세"]] }) +
           field("공급가액 (원)", "quote.supply", { type: "number" }) +
           '<div class="formrow"><label>부가세 / 합계</label><div class="dvquotesum" id="dvQuoteSum"></div></div>' +
+          field("시험 유형 (목록에 표시)", "examType", { placeholder: "예: 의수문자기 50제 피듈" }) +
         '</div>' +
         field("견적서 링크 (선택 — 파일은 아래 첨부 파일에 올려도 돼요)", "quote.link", { placeholder: "https://" }) +
         '<div id="dvQuoteLines"></div>' +
@@ -1131,7 +1131,7 @@ export function initDelivery(ctx) {
     const rows = [CSV_HEAD];
     filtered().forEach(d => {
       const ex = d.explanation || {}, rp = d.reports || {};
-      rows.push([d.id, d.school, d.target, d.examTitle, d.framework === "new" ? "직업공통능력" : "(구)직업기초능력", d.edition, d.mode, questionCountOf(d) || "", d.copies, d.applicants,
+      rows.push([d.id, d.school, d.target, d.examTitle, d.examType || "", d.framework === "new" ? "직업공통능력" : "(구)직업기초능력", d.edition, d.mode, questionCountOf(d) || "", d.copies, d.applicants,
         d.orderDate, d.deliveryDate, d.examPlannedDate || "", d.examDate, ex.included ? "O" : "X", (ex.methods || []).join("/"), ex.date, ex.link, rp.student ? "O" : "", rp.school ? "O" : "", reportDueDate(d), rp.sentDate,
         d.status, (d.quote || {}).date, (d.quote || {}).bizType, (d.quote || {}).supply, (d.quote || {}).vat, totalAmount(d) || "", linesSummary((d.quote || {}).lines), (d.quote || {}).link, d.contactName, d.contactPhone, (d.items || []).map(i => i.no + "-" + i.qid).join(" "), (d.attachments || []).map(f => "[" + f.kind + "] " + f.name).join(" / "), d.memo]);
     });
