@@ -99,6 +99,13 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .dvsim.ok{color:#0F766E;background:#E3F5F2;}
 .dvsim.mid{color:#B45309;background:#FEF3E2;}
 .dvsim.none{color:var(--muted);}
+.dvqfile{font-size:12.5px;margin-top:6px;display:flex;align-items:center;gap:8px;}
+.dvbulkbar{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
+@media(max-width:900px){.dvbulkbar{grid-template-columns:1fr;}}
+.dvbulkitem{background:var(--card);border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;font-size:12.5px;}
+.dvbulkitem span{display:block;color:var(--muted);font-size:11.5px;margin:3px 0 8px;line-height:1.5;}
+.dvbulkctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+.dvbulklog{font-size:12px;line-height:1.7;margin-top:8px;max-height:260px;overflow:auto;font-family:var(--mono);}
 .dvschool{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px;}
 .dvschoolhead{display:flex;gap:12px;align-items:baseline;margin-bottom:6px;}
 .dvschoolhead span{font-size:12px;color:var(--muted);}
@@ -274,9 +281,16 @@ table.dataTable td{color:#333B4D;}
           <button data-dvview="school" type="button">학교별</button>
         </div>
         <div style="flex:1"></div>
-        <button class="btn ghost small" id="dvExportBtn">엑셀(CSV) 내보내기</button>
+        <button class="btn ghost small" id="dvExportBtn">CSV 내보내기</button>
         <button class="btn primary small" id="dvNewBtn">＋ 납품 등록</button>
       </div>
+      <div class="dvbulkbar">
+        <div class="dvbulkitem"><b>시험지 여러 개 한 번에 등록</b><span>PDF/DOCX를 여러 개 고르면 파일마다 납품 기록을 만들고 문제은행과 대조해요. 학교명·학년은 파일명에서 찾아요.</span>
+          <div class="dvbulkctl"><input type="file" id="dvBulkExamFiles" accept=".pdf,.docx" multiple><label class="dvcheck"><input type="checkbox" id="dvBulkRegister"> 문제은행에 없는 문항은 새로 등록</label></div></div>
+        <div class="dvbulkitem"><b>CSV로 한꺼번에 입력·수정</b><span>엑셀이나 구글 시트에서 응시일·부수·견적 등을 채운 CSV를 올리면 한 번에 반영돼요. 납품번호가 있으면 수정, 없으면 새로 추가.</span>
+          <div class="dvbulkctl"><input type="file" id="dvCsvFile" accept=".csv"><button class="btn small ghost" id="dvTemplateBtn" type="button">빈 양식 받기</button></div></div>
+      </div>
+      <div id="dvBulkPanel"></div>
       <div class="dvsummary" id="dvSummary"></div>
       <div id="deliveryList"></div>
     </div>
@@ -646,6 +660,6 @@ table.dataTable td{color:#333B4D;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="./app.js?v=20261210-analyze"></script>
+<script type="module" src="./app.js?v=20261210-bulk"></script>
 </body>
 </html>

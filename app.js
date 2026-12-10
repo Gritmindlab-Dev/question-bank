@@ -1,7 +1,7 @@
 import { SIM_THRESHOLD, questionSimilarity, bestDuplicate } from "./duplicate-check.mjs";
 import { mergePatches, contentDifferences } from "./duplicate-merge.mjs";
 import { firebaseConfig } from "./firebase-config.js";
-import { initDelivery } from "./delivery.js?v=20261210-analyze";
+import { initDelivery } from "./delivery.js?v=20261210-bulk";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
@@ -949,7 +949,9 @@ const delivery = initDelivery({
       if(!window.mammoth) throw new Error("DOCX 처리 라이브러리를 불러오지 못했어요.");
       text = await extractDocxText(file);
     } else throw new Error("PDF 또는 DOCX 파일만 분석할 수 있어요. 한글 파일은 PDF로 저장해서 올려 주세요.");
+    if(text.replace(/\s/g,"").length < 50) throw new Error("이 파일에서 글자를 읽을 수 없어요. 스캔했거나 그림으로 저장된 PDF일 수 있어요. 한글 원본을 'PDF로 저장(인쇄 아님)'으로 다시 만들어 올려 주세요.");
     const items = parseExamText(text, "의사소통능력", "", "미정", "");
+    if(!items.length) throw new Error("글자는 읽었지만 문항 번호(1. 2. …)를 찾지 못했어요. 이 파일을 Claude 채팅에 올려 주시면 형식에 맞게 고쳐 드릴게요.");
     return items.map((item, i)=>{
       const best = bestDuplicate(item, allQuestions);
       return { no: item.examQuestionNumber || (i+1), item, q: best.q, sim: best.sim };
@@ -967,6 +969,12 @@ const delivery = initDelivery({
     });
   },
   simThreshold: SIM_THRESHOLD,
+  // 파일명에서 학교·학년, 파일 수정일 찾기
+  fileMeta: async (file)=>{
+    const m = parseFileNameMeta(file.name);
+    const dates = await getFileModifiedDates(file);
+    return { institution: m.institution, grade: m.grade, date: dates.inner || dates.saved || "" };
+  },
   onChange: ()=>{ try{ renderStats(); }catch(e){} }
 });
 function openDetailFor(id){

@@ -12,6 +12,15 @@ const STATUS_COLOR = {
 };
 const EXPLAIN_METHODS = ["해설지(PDF/한글)", "풀이 영상", "현장 풀이 강의", "온라인(Zoom) 풀이"];
 
+// Firebase 오류를 알기 쉬운 말로
+export function friendlyError(e) {
+  const code = (e && e.code) || "";
+  const m = (e && e.message) || String(e || "");
+  if (code === "permission-denied" || /insufficient permissions|PERMISSION_DENIED/i.test(m))
+    return "Firebase 보안 규칙에 납품 기록 권한이 아직 없어요. Firebase 콘솔 → Firestore → 규칙에 deliveries 규칙을 붙여 넣고 [게시]해 주세요.";
+  if (/undefined/i.test(m)) return "비어 있는 값 때문에 저장이 막혔어요: " + m;
+  return m;
+}
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ymd = (d) => { const z = n => String(n).padStart(2, "0"); return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); };
 const today = () => ymd(new Date());
@@ -118,6 +127,74 @@ export function answerKeyText(items, getQ) {
   }).join("  ");
 }
 
+export const CSV_HEAD = ["납품번호", "학교·기관", "대상", "시험명", "체계", "형태", "시험방식", "문항수", "납품부수", "응시인원", "발주일", "납품일", "응시일", "해설", "해설방식", "해설제공일", "해설링크", "학생용보고서", "학교용보고서", "보고서발송일", "상태", "견적일", "사업자구분", "공급가액", "부가세", "합계", "견적서링크", "담당자", "연락처", "문항구성(번호-ID)", "첨부파일", "메모"];
+
+// CSV 한 줄씩 나누기 (따옴표·줄바꿈 포함 칸 처리, 맨 앞 BOM 제거)
+export function parseCsv(text) {
+  text = String(text || "").replace(/^\uFEFF/, "");
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+// 날짜 칸: 2026-12-20 / 2026.12.20 / 2026. 12. 20 / 2026/12/20 / 26.12.20 → 2026-12-20
+export function normDate(v) {
+  const m = String(v || "").trim().match(/^(\d{2}|\d{4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/);
+  if (!m) return "";
+  const y = m[1].length === 2 ? "20" + m[1] : m[1];
+  return y + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+}
+const yes = (v) => /^(o|y|yes|true|1|예|있음|포함|○|v)$/i.test(String(v || "").trim());
+// CSV 한 줄 → 납품 기록 (빈 칸은 기존 값 유지)
+export function csvRecordToDelivery(rec, before) {
+  const d = before ? JSON.parse(JSON.stringify(before)) : blankDelivery();
+  d.explanation = { ...blankDelivery().explanation, ...(d.explanation || {}) };
+  d.reports = { ...blankDelivery().reports, ...(d.reports || {}) };
+  d.quote = { ...blankDelivery().quote, ...(d.quote || {}) };
+  const has = (k) => rec[k] !== undefined && String(rec[k]).trim() !== "";
+  const set = (k, fn) => { if (has(k)) fn(String(rec[k]).trim()); };
+  set("학교·기관", v => d.school = v); set("학교", v => d.school = v);
+  set("대상", v => d.target = v); set("시험명", v => d.examTitle = v);
+  set("체계", v => d.framework = /공통/.test(v) ? "new" : "old");
+  set("형태", v => d.edition = /맞춤/.test(v) ? "맞춤형(학교 로고)" : "기본형");
+  set("시험방식", v => d.mode = /OMR/i.test(v) && /CBT/i.test(v) ? "OMR+CBT" : (/CBT/i.test(v) ? "CBT" : "OMR"));
+  set("납품부수", v => d.copies = Number(v.replace(/[^\d.]/g, "")) || "");
+  set("응시인원", v => d.applicants = Number(v.replace(/[^\d.]/g, "")) || "");
+  set("발주일", v => d.orderDate = normDate(v) || d.orderDate);
+  set("납품일", v => d.deliveryDate = normDate(v));
+  set("응시일", v => d.examDate = normDate(v));
+  set("해설", v => d.explanation.included = yes(v));
+  set("해설방식", v => d.explanation.methods = v.split(/[\/,]/).map(x => x.trim()).filter(Boolean));
+  set("해설제공일", v => d.explanation.date = normDate(v));
+  set("해설링크", v => d.explanation.link = v);
+  set("학생용보고서", v => d.reports.student = yes(v));
+  set("학교용보고서", v => d.reports.school = yes(v));
+  set("보고서발송일", v => d.reports.sentDate = normDate(v));
+  set("상태", v => d.status = STATUSES.includes(v) ? v : d.status);
+  set("견적일", v => d.quote.date = normDate(v));
+  set("사업자구분", v => d.quote.bizType = /면세/.test(v) ? "면세" : "과세");
+  set("공급가액", v => d.quote.supply = Number(v.replace(/[^\d.]/g, "")) || "");
+  set("견적서링크", v => d.quote.link = v);
+  set("담당자", v => d.contactName = v); set("연락처", v => d.contactPhone = v);
+  set("메모", v => d.memo = v);
+  set("문항구성(번호-ID)", v => {
+    d.items = v.split(/\s+/).map(t => t.match(/^(\d+)\s*-\s*(.+)$/)).filter(Boolean).map(m => ({ no: parseInt(m[1], 10), qid: m[2].trim().toUpperCase() }));
+  });
+  d.quote = calcQuote(d.quote);
+  return d;
+}
+
 export function initDelivery(ctx) {
   // ctx: { db, fs:{collection,doc,setDoc,updateDoc,onSnapshot,deleteDoc}, getQuestions, getSelectedOrdered,
   //        clearSelection, openQuestion, domainColor, onShow }
@@ -139,7 +216,7 @@ export function initDelivery(ctx) {
       fillYearFilter();
     }, (err) => {
       console.error(err);
-      $("deliveryList").innerHTML = '<div class="dupBox"><b>납품 기록을 불러오지 못했어요.</b> Firebase 보안 규칙에 deliveries 컬렉션 권한이 있는지 확인해 주세요.<br><span style="font-family:var(--mono);font-size:11px;">' + esc(err.message) + '</span></div>';
+      $("deliveryList").innerHTML = '<div class="dupBox"><b>납품 기록을 불러오지 못했어요.</b> ' + esc(friendlyError(err)) + '</div>';
     });
   }
   function stop() { if (unsub) { unsub(); unsub = null; } deliveries = []; }
@@ -331,6 +408,8 @@ export function initDelivery(ctx) {
         '</div>' +
         field("견적서 링크 (선택 — 파일은 아래 첨부 파일에 올려도 돼요)", "quote.link", { placeholder: "https://" }) +
         '<div id="dvQuoteOpen"></div>' +
+        '<div class="dvupload" style="margin-top:8px;"><b style="font-size:12.5px;">견적서 파일 올리기</b><input type="file" id="dvQuoteFile" multiple></div>' +
+        '<div id="dvQuoteFiles"></div>' +
       '</section>' +
 
       '<section class="dvcard"><h3>해설·보고서</h3>' +
@@ -359,9 +438,8 @@ export function initDelivery(ctx) {
       '</section>' +
 
       '<section class="dvcard"><h3>첨부 파일 <span class="dvcount">견적서·시험지·해설 등 (파일당 ' + MAX_FILE_MB + 'MB까지)</span></h3>' +
-        (editingIsNew ? '<div class="emptyrow" style="padding:14px;">먼저 [저장]을 누르면 파일을 올릴 수 있어요.</div>' :
         '<div class="dvupload"><select id="dvFileKind">' + FILE_KINDS.map(k => '<option>' + k + '</option>').join("") + '</select>' +
-        '<input type="file" id="dvFileInput" multiple><span id="dvFileStatus" class="dvcount"></span></div>') +
+        '<input type="file" id="dvFileInput" multiple><span id="dvFileStatus" class="dvcount"></span></div>' +
         '<div id="dvFiles"></div>' +
       '</section>' +
 
@@ -405,6 +483,7 @@ export function initDelivery(ctx) {
     $("dvMakeExam").addEventListener("click", makeExam);
     $("dvExamFile").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) analyzeExamFile(f); });
     if ($("dvFileInput")) $("dvFileInput").addEventListener("change", (e) => uploadFiles(Array.from(e.target.files || [])));
+    $("dvQuoteFile").addEventListener("change", (e) => uploadFiles(Array.from(e.target.files || []), "견적서"));
   }
 
   // 예전에 쓴 학교명 (납품 기록 + 문항 사용 이력) — 같은 학교를 같은 이름으로 적도록 자동완성
@@ -493,43 +572,52 @@ export function initDelivery(ctx) {
   // 저장: 납품 문서 + 관련 문항 사용 이력 동기화
   async function save() {
     const d = editing;
-    if (!d.school.trim()) { msg("학교·기관명을 입력해 주세요.", true); return; }
+    if (!d.school.trim()) { msg("학교·기관명을 입력해 주세요.", true); return false; }
     const nos = d.items.map(i => i.no);
-    if (new Set(nos).size !== nos.length) { msg("문항 번호가 겹쳐요. [번호 1부터 다시 매기기]를 눌러 정리해 주세요.", true); return; }
+    if (new Set(nos).size !== nos.length) { msg("문항 번호가 겹쳐요. [번호 1부터 다시 매기기]를 눌러 정리해 주세요.", true); return false; }
     const btn = $("dvSave"); btn.disabled = true; btn.textContent = "저장 중...";
     try {
       const before = editingIsNew ? null : deliveries.find(x => x.id === d.id);
       if (editingIsNew) d.id = nextDeliveryId(deliveries, d.orderDate);
-      d.school = d.school.trim();
-      d.items = d.items.slice().sort((a, b) => a.no - b.no);
-      const now = Date.now();
-      d.quote = calcQuote(d.quote);
-      d.amount = d.quote.total === "" ? (d.amount || "") : d.quote.total;
-      const docData = { ...d, copies: d.copies === "" ? "" : Number(d.copies), applicants: d.applicants === "" ? "" : Number(d.applicants), amount: d.amount === "" ? "" : Number(d.amount),
-        updatedAt: now, createdAt: before ? (before.createdAt || now) : now };
-      await fs.setDoc(fs.doc(db, DELIVERY_COL, d.id), docData);
-
-      // 문항 사용 이력 반영: 이번 구성 + 이전 구성에서 빠진 문항
-      const affected = new Set([...d.items.map(i => i.qid), ...((before && before.items) || []).map(i => i.qid)]);
-      let n = 0;
-      for (const qid of affected) {
-        const q = getQ(qid); if (!q) continue;
-        const item = d.items.find(i => i.qid === qid);
-        const next = nextUsageLog(q.usageLog, d, item);
-        if (JSON.stringify(next) !== JSON.stringify(q.usageLog || [])) {
-          await fs.updateDoc(fs.doc(db, "questions", qid), { usageLog: next, updatedAt: now });
-          q.usageLog = next; n++;
-        }
-      }
+      const n = await persistDelivery(d, before);
       editingIsNew = false;
       savedSnapshot = JSON.stringify(d);
       renderEditor();
       msg("저장했어요 (" + d.id + "). 문항 " + n + "개의 사용 이력에 반영했어요.");
+      return true;
     } catch (e) {
       console.error(e);
       if (editingIsNew) d.id = "";
-      msg("저장하지 못했어요: " + (e.message || e), true);
+      msg("저장하지 못했어요: " + friendlyError(e), true);
+      return false;
     } finally { const b = $("dvSave"); if (b) { b.disabled = false; b.textContent = "저장"; } }
+  }
+
+  // 납품 기록 저장 + 문항 사용 이력 동기화 (편집 저장·일괄 등록·CSV 가져오기 공통). 바뀐 문항 수를 돌려줌
+  async function persistDelivery(d, before) {
+    d.school = (d.school || "").trim();
+    d.items = (d.items || []).slice().sort((a, b) => a.no - b.no);
+    const now = Date.now();
+    d.quote = calcQuote(d.quote || blankDelivery().quote);
+    d.amount = d.quote.total === "" ? (d.amount ?? "") : d.quote.total;
+    const num = (v) => v === "" || v == null ? "" : Number(v);
+    const docData = JSON.parse(JSON.stringify({ ...d, copies: num(d.copies), applicants: num(d.applicants), amount: num(d.amount),
+      updatedAt: now, createdAt: before ? (before.createdAt || now) : now }));
+    await fs.setDoc(fs.doc(db, DELIVERY_COL, d.id), docData);
+    if (!deliveries.find(x => x.id === d.id)) deliveries.push({ ...docData });
+    // 문항 사용 이력 반영: 이번 구성 + 이전 구성에서 빠진 문항
+    const affected = new Set([...d.items.map(i => i.qid), ...((before && before.items) || []).map(i => i.qid)]);
+    let n = 0;
+    for (const qid of affected) {
+      const q = getQ(qid); if (!q) continue;
+      const item = d.items.find(i => i.qid === qid);
+      const next = nextUsageLog(q.usageLog, d, item);
+      if (JSON.stringify(next) !== JSON.stringify(q.usageLog || [])) {
+        await fs.updateDoc(fs.doc(db, "questions", qid), { usageLog: next, updatedAt: now });
+        q.usageLog = next; n++;
+      }
+    }
+    return n;
   }
 
   // ---------- 시험지 파일 분석 ----------
@@ -567,7 +655,7 @@ export function initDelivery(ctx) {
     });
     html += '</tbody></table>' +
       '<div class="dvanalysisfoot">' +
-        (editingIsNew ? '' : '<label class="dvcheck"><input type="checkbox" id="dvAttachExam" checked> 이 파일을 첨부 파일(시험지)로도 보관</label>') +
+        '<label class="dvcheck"><input type="checkbox" id="dvAttachExam" checked> 이 파일을 첨부 파일(시험지)로도 보관</label>' +
         '<div style="flex:1"></div><button class="btn small ghost" id="dvAnalyzeCancel">취소</button>' +
         '<button class="btn small primary" id="dvAnalyzeApply">문항 구성에 반영</button></div></div>';
     box.innerHTML = html;
@@ -600,16 +688,22 @@ export function initDelivery(ctx) {
       const file = analysis.file;
       analysis = null; $("dvAnalyze").innerHTML = "";
       renderItems();
-      if (attach) { $("dvFileKind").value = "시험지"; await uploadFiles([file]); }
+      if (attach) await uploadFiles([file], "시험지");
       msg("문항 구성에 " + items.length + "문항을 넣었어요" + (made ? " (새로 등록 " + made + "문항)" : "") + ". [저장]을 눌러야 납품 기록과 문항 사용 이력에 반영돼요.");
-    } catch (e) { console.error(e); msg("반영하지 못했어요: " + (e.message || e), true); btn.disabled = false; btn.textContent = "문항 구성에 반영"; }
+    } catch (e) { console.error(e); msg("반영하지 못했어요: " + friendlyError(e), true); btn.disabled = false; btn.textContent = "문항 구성에 반영"; }
   }
 
   // ---------- 첨부 파일 ----------
   function renderFiles() {
+    const qbox = $("dvQuoteFiles");
+    if (qbox) {
+      const ql = (editing.attachments || []).map((f, i) => ({ f, i })).filter(x => x.f.kind === "견적서");
+      qbox.innerHTML = ql.map(x => '<div class="dvqfile">📄 ' + esc(x.f.name) + ' <span class="dvcount">' + fmtSize(x.f.size) + '</span> <button class="btn small ghost" data-qdl="' + x.i + '">내려받기</button></div>').join("");
+      qbox.querySelectorAll("[data-qdl]").forEach(b => b.addEventListener("click", () => downloadFile(editing.attachments[+b.getAttribute("data-qdl")], b)));
+    }
     const box = $("dvFiles"); if (!box) return;
     const list = editing.attachments || [];
-    if (!list.length) { box.innerHTML = editingIsNew ? "" : '<div class="emptyrow" style="padding:12px;">첨부한 파일이 없어요.</div>'; return; }
+    if (!list.length) { box.innerHTML = '<div class="emptyrow" style="padding:12px;">첨부한 파일이 없어요.</div>'; return; }
     box.innerHTML = '<table class="qtable dvitems"><tbody>' + list.map((f, i) =>
       '<tr><td><span class="dvkind">' + esc(f.kind) + '</span></td><td>' + esc(f.name) + '</td><td class="datecell">' + fmtSize(f.size) + '</td>' +
       '<td class="datecell">' + esc((f.uploadedAt || "").slice(0, 10)) + '</td>' +
@@ -625,24 +719,33 @@ export function initDelivery(ctx) {
     const saved = JSON.parse(savedSnapshot || "null");
     if (saved) { saved.attachments = editing.attachments; savedSnapshot = JSON.stringify(saved); }
   }
-  async function uploadFiles(files) {
-    const st = $("dvFileStatus"); const kind = $("dvFileKind").value;
+  async function storeFile(dId, file, kind, onProgress) {
+    const fileId = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const parts = splitChunks(await fileToBase64(file));
+    for (let n = 0; n < parts.length; n++) {
+      await fs.setDoc(fs.doc(db, filesCol(dId), fileId + "_" + n), { data: parts[n], n, of: parts.length });
+      onProgress && onProgress(n + 1, parts.length);
+    }
+    return { id: fileId, kind, name: file.name, size: file.size, type: file.type || "", chunks: parts.length, uploadedAt: new Date().toISOString() };
+  }
+  async function uploadFiles(files, kindArg) {
+    const kind = kindArg || ($("dvFileKind") ? $("dvFileKind").value : "기타");
+    if (editingIsNew) {
+      msg("파일을 올리기 전에 납품 기록을 먼저 저장할게요…");
+      if (!(await save())) return;
+    }
+    const st = $("dvFileStatus") || { set textContent(v) {} };
     for (const file of files) {
       if (file.size > MAX_FILE_MB * 1048576) { msg(file.name + ": " + MAX_FILE_MB + "MB보다 커서 올릴 수 없어요. 구글 드라이브에 올리고 링크 칸에 넣어 주세요.", true); continue; }
       try {
         st.textContent = file.name + " 올리는 중…";
-        const fileId = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        const parts = splitChunks(await fileToBase64(file));
-        for (let n = 0; n < parts.length; n++) {
-          await fs.setDoc(fs.doc(db, filesCol(editing.id), fileId + "_" + n), { data: parts[n], n, of: parts.length });
-          st.textContent = file.name + " 올리는 중… " + (n + 1) + "/" + parts.length;
-        }
-        editing.attachments = [...(editing.attachments || []), { id: fileId, kind, name: file.name, size: file.size, type: file.type, chunks: parts.length, uploadedAt: new Date().toISOString() }];
+        const meta = await storeFile(editing.id, file, kind, (n, of) => { st.textContent = file.name + " 올리는 중… " + n + "/" + of; });
+        editing.attachments = [...(editing.attachments || []), meta];
         await persistAttachments();
         renderFiles();
-      } catch (e) { console.error(e); msg(file.name + "을(를) 올리지 못했어요: " + (e.message || e), true); }
+      } catch (e) { console.error(e); msg(file.name + "을(를) 올리지 못했어요: " + friendlyError(e), true); }
     }
-    st.textContent = ""; const inp = $("dvFileInput"); if (inp) inp.value = "";
+    st.textContent = ""; ["dvFileInput", "dvQuoteFile"].forEach(id => { const inp = $(id); if (inp) inp.value = ""; });
   }
   async function downloadFile(f, btn) {
     const old = btn.textContent; btn.disabled = true; btn.textContent = "받는 중…";
@@ -656,7 +759,7 @@ export function initDelivery(ctx) {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(base64ToBlob(b64, f.type)); a.download = f.name;
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    } catch (e) { msg("내려받지 못했어요: " + (e.message || e), true); }
+    } catch (e) { msg("내려받지 못했어요: " + friendlyError(e), true); }
     finally { btn.disabled = false; btn.textContent = old; }
   }
   async function deleteFileChunks(dId, f) {
@@ -669,7 +772,7 @@ export function initDelivery(ctx) {
       await deleteFileChunks(editing.id, f);
       editing.attachments = editing.attachments.filter((_, j) => j !== i);
       await persistAttachments(); renderFiles();
-    } catch (e) { msg("파일을 삭제하지 못했어요: " + (e.message || e), true); }
+    } catch (e) { msg("파일을 삭제하지 못했어요: " + friendlyError(e), true); }
   }
 
   // 문항 구성 순서 그대로 한글(HWPX) 시험지 + 정답표 만들기 (문제은행의 한글 내보내기 사용)
@@ -702,7 +805,90 @@ export function initDelivery(ctx) {
       for (const f of (before.attachments || [])) await deleteFileChunks(d.id, f);
       await fs.deleteDoc(fs.doc(db, DELIVERY_COL, d.id));
       closeEditor();
-    } catch (e) { msg("삭제하지 못했어요: " + (e.message || e), true); }
+    } catch (e) { msg("삭제하지 못했어요: " + friendlyError(e), true); }
+  }
+
+  // ---------- 시험지 여러 개 한 번에 등록 ----------
+  async function bulkExamImport(files) {
+    const box = $("dvBulkPanel");
+    const regNew = $("dvBulkRegister") ? $("dvBulkRegister").checked : false;
+    const th = ctx.simThreshold || 0.7;
+    const log = []; const line = (t) => { log.push(t); box.innerHTML = '<div class="dvanalysis"><b>시험지 일괄 등록</b><div class="dvbulklog">' + log.map(esc).join("<br>") + '</div></div>'; };
+    line(files.length + "개 파일을 처리할게요. 창을 닫지 말아 주세요.");
+    let ok = 0;
+    for (const file of files) {
+      try {
+        line("· " + file.name + " 분석 중…");
+        const rows = await ctx.analyzeExamFile(file);
+        const meta = await ctx.fileMeta(file);
+        const d = blankDelivery();
+        d.id = nextDeliveryId(deliveries, meta.date || today());
+        d.school = meta.institution || file.name.replace(/\.[^.]+$/, "");
+        d.target = meta.grade || "";
+        d.examTitle = file.name.replace(/\.[^.]+$/, "");
+        d.orderDate = meta.date || today();
+        d.status = "납품 완료";
+        d.memo = "시험지 파일에서 일괄 등록 (" + file.name + ")" + (meta.institution ? "" : " — 학교명을 파일명에서 찾지 못했어요. 확인해 주세요.");
+        const used = new Set(); let matched = 0, made = 0, skipped = 0;
+        for (const r of rows.slice().sort((a, b) => a.no - b.no)) {
+          let qid = null;
+          if (r.q && r.sim >= th) { qid = r.q.id; matched++; }
+          else if (regNew) { qid = await ctx.registerQuestion(r.item, { source: d.examTitle, framework: d.framework, createdDate: d.orderDate }); made++; }
+          else skipped++;
+          if (qid && !used.has(qid)) { used.add(qid); d.items.push({ no: r.no, qid }); }
+        }
+        await persistDelivery(d, null);
+        try {
+          const att = await storeFile(d.id, file, "시험지");
+          d.attachments = [att];
+          await fs.updateDoc(fs.doc(db, DELIVERY_COL, d.id), { attachments: d.attachments });
+        } catch (e) { line("  ⚠ 파일 첨부 실패: " + friendlyError(e)); }
+        ok++;
+        line("  ✓ " + d.id + " " + d.school + " — " + rows.length + "문항 (일치 " + matched + (regNew ? ", 새로 등록 " + made : ", 문제은행에 없어 제외 " + skipped) + ")");
+      } catch (e) { console.error(e); line("  ✕ " + file.name + ": " + friendlyError(e)); }
+    }
+    line("끝났어요: " + ok + "/" + files.length + "건 등록. 목록에서 학교명·응시일·부수를 확인해 주세요. (한꺼번에 고치려면 CSV 내보내기 → 수정 → CSV 가져오기)");
+    const inp = $("dvBulkExamFiles"); if (inp) inp.value = "";
+    renderListKeepPanel();
+  }
+  function renderListKeepPanel() {
+    const keep = $("dvBulkPanel").innerHTML; renderList(); $("dvBulkPanel").innerHTML = keep;
+  }
+
+  // ---------- CSV 가져오기 (구글 시트·엑셀에서 고친 뒤 다시 올리기) ----------
+  async function csvImport(file) {
+    const box = $("dvBulkPanel");
+    let text = await file.text();
+    const rows = parseCsv(text);
+    if (rows.length < 2) { box.innerHTML = '<div class="dupBox">CSV에 내용이 없어요.</div>'; return; }
+    const head = rows[0].map(h => h.trim());
+    const recs = rows.slice(1).filter(r => r.some(c => String(c).trim())).map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] ?? "").trim()])));
+    const plan = recs.map(rec => {
+      const id = rec["납품번호"] || "";
+      const before = id ? deliveries.find(d => d.id === id) : null;
+      return { rec, before, d: csvRecordToDelivery(rec, before) };
+    }).filter(p => p.d.school);
+    const nNew = plan.filter(p => !p.before).length, nUpd = plan.length - nNew;
+    const unknownQ = plan.flatMap(p => p.d.items.filter(i => !getQ(i.qid)).map(i => i.qid));
+    box.innerHTML = '<div class="dvanalysis"><b>' + esc(file.name) + '</b> — 새로 추가 <b>' + nNew + '</b>건 · 수정 <b>' + nUpd + '</b>건' +
+      (unknownQ.length ? '<div class="dvwarn" style="display:inline-block;margin-left:8px;">문제은행에 없는 문항 ID ' + unknownQ.length + '개는 빼고 넣어요</div>' : '') +
+      '<div class="dvbulklog">' + plan.slice(0, 30).map(p => (p.before ? "수정 " + esc(p.before.id) : "추가") + " · " + esc(p.d.school) + " · " + esc(p.d.examTitle || "-") + " · 응시 " + esc(p.d.examDate || "-") + " · " + (p.d.copies || 0) + "부").join("<br>") + (plan.length > 30 ? "<br>…" : "") + '</div>' +
+      '<div class="dvanalysisfoot"><span class="dvcount">빈 칸은 기존 값을 그대로 둬요. 부가세·합계는 공급가액으로 다시 계산해요.</span><div style="flex:1"></div><button class="btn small ghost" id="dvCsvCancel">취소</button><button class="btn small primary" id="dvCsvApply">반영하기</button></div></div>';
+    $("dvCsvCancel").addEventListener("click", () => { box.innerHTML = ""; });
+    $("dvCsvApply").addEventListener("click", async () => {
+      const btn = $("dvCsvApply"); btn.disabled = true; let done = 0;
+      try {
+        for (const p of plan) {
+          p.d.items = p.d.items.filter(i => getQ(i.qid));
+          if (!p.before) p.d.id = nextDeliveryId(deliveries, p.d.orderDate);
+          await persistDelivery(p.d, p.before);
+          btn.textContent = "반영 중… " + (++done) + "/" + plan.length;
+        }
+        box.innerHTML = '<div class="okBox">CSV에서 ' + done + '건을 반영했어요.</div>';
+      } catch (e) { console.error(e); box.innerHTML = '<div class="dupBox">' + done + '건 반영 후 멈췄어요: ' + esc(friendlyError(e)) + '</div>'; }
+      const inp = $("dvCsvFile"); if (inp) inp.value = "";
+      renderListKeepPanel();
+    });
   }
 
   // ---------- CSV 내보내기 (엑셀에서 열림) ----------
@@ -712,8 +898,11 @@ export function initDelivery(ctx) {
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     a.download = name; document.body.appendChild(a); a.click(); a.remove();
   }
+  function downloadTemplate() {
+    downloadCsv("납품기록_양식.csv", [CSV_HEAD, ["", "수도전기공업고등학교", "3학년", "2026 NCS 실전 모의고사 1회", "(구)직업기초능력", "기본형", "OMR", "", "120", "118", "2026-11-20", "2026-12-01", "2026-12-20", "O", "해설지(PDF/한글)", "", "", "O", "O", "", "응시 완료", "2026-11-20", "과세", "1000000", "", "", "", "홍길동", "010-0000-0000", "", "", "예시 줄 — 지우고 쓰세요"]]);
+  }
   function exportList() {
-    const rows = [["납품번호", "학교·기관", "대상", "시험명", "체계", "형태", "시험방식", "문항수", "납품부수", "응시인원", "발주일", "납품일", "응시일", "해설", "해설방식", "해설제공일", "해설링크", "학생용보고서", "학교용보고서", "보고서발송일", "상태", "견적일", "사업자구분", "공급가액", "부가세", "합계", "견적서링크", "담당자", "연락처", "문항구성(번호-ID)", "첨부파일", "메모"]];
+    const rows = [CSV_HEAD];
     filtered().forEach(d => {
       const ex = d.explanation || {}, rp = d.reports || {};
       rows.push([d.id, d.school, d.target, d.examTitle, d.framework === "new" ? "직업공통능력" : "(구)직업기초능력", d.edition, d.mode, (d.items || []).length, d.copies, d.applicants,
@@ -731,6 +920,9 @@ export function initDelivery(ctx) {
     renderList();
   }));
   $("dvExportBtn").addEventListener("click", exportList);
+  $("dvTemplateBtn").addEventListener("click", downloadTemplate);
+  $("dvBulkExamFiles").addEventListener("change", (e) => { const fs_ = Array.from(e.target.files || []); if (fs_.length) bulkExamImport(fs_); });
+  $("dvCsvFile").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) csvImport(f); });
   ["dvSearch"].forEach(id => $(id).addEventListener("input", renderList));
   ["dvYear", "dvStatus", "dvSort"].forEach(id => $(id).addEventListener("change", renderList));
   $("dvStatus").innerHTML = '<option value="">상태 전체</option>' + STATUSES.map(s => '<option>' + s + '</option>').join("");

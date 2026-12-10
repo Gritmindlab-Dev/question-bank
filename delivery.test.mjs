@@ -55,3 +55,25 @@ test('첨부 파일 나누기: 이어 붙이면 원래대로', async () => {
   assert.equal(parts.join(''), s);
   assert.deepEqual(splitChunks(''), ['']);
 });
+
+test('CSV: 따옴표·쉼표·줄바꿈·BOM', async () => {
+  const { parseCsv } = await import('./delivery.js');
+  const rows = parseCsv('﻿"a","b,c"\r\n"x ""y""","줄\n바꿈"\r\n');
+  assert.deepEqual(rows, [['a', 'b,c'], ['x "y"', '줄\n바꿈']]);
+});
+
+test('CSV 한 줄 → 납품 기록 (빈 칸은 기존 값 유지, 날짜 정리)', async () => {
+  const { csvRecordToDelivery, normDate } = await import('./delivery.js');
+  assert.equal(normDate('2026. 12. 3'), '2026-12-03');
+  assert.equal(normDate('26.1.5'), '2026-01-05');
+  const before = { id: 'D2026-001', school: 'A고', examTitle: '1회', copies: 100, items: [{ no: 1, qid: 'COM-0001' }] };
+  const d = csvRecordToDelivery({ '납품번호': 'D2026-001', '학교·기관': '', '응시일': '2026/12/20', '납품부수': '120부', '공급가액': '1,000,000', '사업자구분': '면세', '해설': 'O' }, before);
+  assert.equal(d.school, 'A고');
+  assert.equal(d.examDate, '2026-12-20');
+  assert.equal(d.copies, 120);
+  assert.equal(d.quote.total, 1000000);
+  assert.equal(d.explanation.included, true);
+  assert.deepEqual(d.items, before.items);
+  const d2 = csvRecordToDelivery({ '학교·기관': 'B고', '문항구성(번호-ID)': '1-com-0001 2-NUM-0003' }, null);
+  assert.deepEqual(d2.items, [{ no: 1, qid: 'COM-0001' }, { no: 2, qid: 'NUM-0003' }]);
+});
