@@ -85,4 +85,9 @@ test('견적서 PDF 글 읽기 (군산기계공고 견적서 형식)', async () 
   assert.equal(q.school, '군산기계공업고등학교');
   assert.equal(q.date, '2026-10-30');
   assert.deepEqual([q.supply, q.vat, q.total, q.bizType, q.copies], [342000, 34200, 376200, '과세', 18]);
+  assert.equal(q.lines.length, 2);
+  assert.deepEqual([q.lines[0].qty, q.lines[0].unit, q.lines[0].unitPrice, q.lines[0].amount], [18, '부', 14000, 252000]);
+  assert.deepEqual([q.lines[1].unit, q.lines[1].unitPrice], ['명', 5000]);
+  const { linesSummary } = await import('./delivery.js');
+  assert.equal(linesSummary(q.lines), '모의고사 14,000원/부 · 보고서(학생용) 5,000원/명');
 });
