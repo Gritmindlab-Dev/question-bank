@@ -921,6 +921,11 @@ export function initDelivery(ctx) {
   }));
   $("dvExportBtn").addEventListener("click", exportList);
   $("dvTemplateBtn").addEventListener("click", downloadTemplate);
+  $("dvBulkToggle").addEventListener("click", () => {
+    const bar = $("dvBulkBar"); const open = bar.style.display === "none";
+    bar.style.display = open ? "" : "none";
+    $("dvBulkToggle").textContent = "일괄 등록·CSV 가져오기 " + (open ? "▴" : "▾");
+  });
   $("dvBulkExamFiles").addEventListener("change", (e) => { const fs_ = Array.from(e.target.files || []); if (fs_.length) bulkExamImport(fs_); });
   $("dvCsvFile").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) csvImport(f); });
   ["dvSearch"].forEach(id => $(id).addEventListener("input", renderList));

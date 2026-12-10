@@ -48,7 +48,7 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .statline{display:flex;gap:10px;flex-wrap:wrap;}
 .statchip.zero{opacity:.55;}
 .statchip.unassigned{border-style:dashed;}
-.fwtabs{display:flex;gap:0;border-bottom:2px solid var(--line);margin-top:4px;}
+.fwtabs{display:flex;gap:0;border-bottom:2px solid var(--line);margin-top:0;}
 .fwtab{background:none;border:none;border-bottom:3px solid transparent;margin-bottom:-2px;padding:9px 18px;font-family:inherit;font-size:13.5px;font-weight:700;color:var(--muted);cursor:pointer;}
 .fwtab span{font-weight:400;font-size:11.5px;margin-left:4px;}
 .fwtab.active{color:var(--primary-2);border-bottom-color:var(--primary-2);}
@@ -56,7 +56,6 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .areacell .subdom{font-size:10.5px;color:var(--muted);margin-top:3px;white-space:nowrap;}
 .datecell{font-family:var(--mono);font-size:11.5px;white-space:nowrap;}
 .datefallback{color:#B4BBC8;}
-.dvtabbtn{margin-left:10px;}
 .dvsummary{font-size:12.5px;color:var(--muted);margin:2px 0 10px;}
 .dvsummary b{color:var(--ink);font-family:var(--mono);}
 .dvtable tbody tr{cursor:pointer;}
@@ -89,7 +88,6 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .dvupload select{width:auto !important;}
 .dvupload input[type=file]{width:auto !important;}
 .dvkind{font-size:11px;font-weight:700;color:#2f4b8a;background:#e8eefb;border-radius:6px;padding:2px 7px;white-space:nowrap;}
-.fwtab.dvfwtab{margin-left:12px;}
 .dvanalyzebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 10px;padding:10px 12px;border:1.5px dashed var(--line);border-radius:10px;background:#F9FAFC;font-size:12.5px;}
 .dvanalyzebar input{width:auto !important;}
 .dvanalysis{border:1.5px solid var(--ring);border-radius:10px;padding:12px;margin-bottom:12px;}
@@ -253,20 +251,19 @@ table.dataTable td{color:#333B4D;}
     <div class="brand"><h1>그릿마인드랩 문제은행 · 관리자</h1><div class="sub">전체 <span id="totalCount">0</span>문항</div></div>
     <div class="topbtns">
       <span class="userTag" id="userEmailTag"></span>
-      <button class="btn ghost small" id="seedImportBtn">초기 데이터 가져오기</button>
-      <button class="btn ghost" id="openBatch">일괄 붙여넣기</button>
-      <button class="btn ghost" id="openExplain">해설 일괄 입력</button>
-      <button class="btn primary" id="openSingle">＋ 문제 추가</button>
+      <button class="btn ghost small" id="seedImportBtn" style="display:none;">초기 데이터 가져오기</button>
+      <button class="btn ghost qonly" id="openBatch">일괄 붙여넣기</button>
+      <button class="btn ghost qonly" id="openExplain">해설 일괄 입력</button>
+      <button class="btn primary qonly" id="openSingle">＋ 문제 추가</button>
       <button class="btn ghost small" id="logoutBtn">로그아웃</button>
     </div>
   </div>
 
   <div class="statrow" id="statrow"></div>
 
-  <div class="viewToggle">
+  <div class="viewToggle" id="questionViewToggle">
     <button class="active" id="viewListBtn">목록 관리</button>
     <button id="viewDetailBtn">상세보기</button>
-    <button id="viewDeliveryBtn" class="dvtabbtn">납품 관리</button>
   </div>
 
   <div id="deliveryView" style="display:none;">
@@ -281,10 +278,11 @@ table.dataTable td{color:#333B4D;}
           <button data-dvview="school" type="button">학교별</button>
         </div>
         <div style="flex:1"></div>
+        <button class="btn ghost small" id="dvBulkToggle" type="button">일괄 등록·CSV 가져오기 ▾</button>
         <button class="btn ghost small" id="dvExportBtn">CSV 내보내기</button>
         <button class="btn primary small" id="dvNewBtn">＋ 납품 등록</button>
       </div>
-      <div class="dvbulkbar">
+      <div class="dvbulkbar" id="dvBulkBar" style="display:none;">
         <div class="dvbulkitem"><b>시험지 여러 개 한 번에 등록</b><span>PDF/DOCX를 여러 개 고르면 파일마다 납품 기록을 만들고 문제은행과 대조해요. 학교명·학년은 파일명에서 찾아요.</span>
           <div class="dvbulkctl"><input type="file" id="dvBulkExamFiles" accept=".pdf,.docx" multiple><label class="dvcheck"><input type="checkbox" id="dvBulkRegister"> 문제은행에 없는 문항은 새로 등록</label></div></div>
         <div class="dvbulkitem"><b>CSV로 한꺼번에 입력·수정</b><span>엑셀이나 구글 시트에서 응시일·부수·견적 등을 채운 CSV를 올리면 한 번에 반영돼요. 납품번호가 있으면 수정, 없으면 새로 추가.</span>
@@ -660,6 +658,6 @@ table.dataTable td{color:#333B4D;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="./app.js?v=20261210-bulk"></script>
+<script type="module" src="./app.js?v=20261210-tidy"></script>
 </body>
 </html>

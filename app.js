@@ -1,7 +1,7 @@
 import { SIM_THRESHOLD, questionSimilarity, bestDuplicate } from "./duplicate-check.mjs";
 import { mergePatches, contentDifferences } from "./duplicate-merge.mjs";
 import { firebaseConfig } from "./firebase-config.js";
-import { initDelivery } from "./delivery.js?v=20261210-bulk";
+import { initDelivery } from "./delivery.js?v=20261210-tidy";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
@@ -619,16 +619,14 @@ function renderStats(){
   allQuestions.forEach(q=>{ const d = (isNew ? q.domainNew : q.domain) || ""; count[d]=(count[d]||0)+1; });
   const chip = (val, label, n, extra) =>
     '<button type="button" class="statchip'+(curDomain===val?" active":"")+(extra||"")+'" data-statdom="'+val+'">'+label+' <b>'+n+'</b></button>';
-  let html = '<div class="statline">'+
-    '<button type="button" class="statchip total'+(curDomain===""?" active":"")+'" data-statdom="">전체 <b>'+allQuestions.length+'</b>문항</button>'+
-    '</div>'+
-    '<div class="fwtabs">'+
+  let html = '<div class="fwtabs">'+
       '<button type="button" class="fwtab'+(!isNew&&!inDelivery?" active":"")+'" data-fwtab="old">(구)직업기초능력 <b>'+allQuestions.filter(q=>q.domain).length+'</b> <span>10개 영역</span></button>'+
       '<button type="button" class="fwtab'+(isNew&&!inDelivery?" active":"")+'" data-fwtab="new">직업공통능력 <b>'+allQuestions.filter(q=>q.domainNew).length+'</b> <span>7개 영역 · 2026 개편</span></button>'+
       '<button type="button" class="fwtab dvfwtab'+(inDelivery?" active":"")+'" data-fwtab="delivery">납품 관리 <b>'+delivery.count()+'</b> <span>건</span></button>'+
     '</div>';
   if(!inDelivery){
-    html += '<div class="statline">';
+    html += '<div class="statline">'+
+      '<button type="button" class="statchip total'+(curDomain===""?" active":"")+'" data-statdom="">전체 <b>'+allQuestions.length+'</b>문항</button>';
     areas.forEach(d=>{ html += chip(prefix+d, d, count[d]||0, (count[d]?"":" zero")); });
     html += '</div>';
   }
@@ -639,7 +637,7 @@ function renderStats(){
   document.getElementById("statrow").querySelectorAll("button[data-fwtab]").forEach(btn=>{
     btn.addEventListener("click", async ()=>{
       const t = btn.getAttribute("data-fwtab");
-      if(t === "delivery"){ document.getElementById("viewDeliveryBtn").click(); return; }
+      if(t === "delivery"){ await openDeliveryView(); return; }
       if(document.getElementById("deliveryView").style.display !== "none"){
         if(!delivery.confirmLeave()) return;
         setMainView("list");
@@ -650,6 +648,7 @@ function renderStats(){
     });
   });
   document.getElementById("totalCount").textContent = allQuestions.length;
+  document.getElementById("seedImportBtn").style.display = allQuestions.length ? "none" : "";
 
   const idListEl = document.getElementById("existingQIdList");
   if(idListEl){
@@ -880,10 +879,12 @@ function setMainView(name){
   document.getElementById("listView").style.display = name==="list" ? "block" : "none";
   document.getElementById("detailView").style.display = name==="detail" ? "block" : "none";
   document.getElementById("deliveryView").style.display = name==="delivery" ? "block" : "none";
+  // 문제 화면 전용(목록/상세 전환, 문제 추가 버튼들)은 납품 화면에서 숨김
+  document.getElementById("questionViewToggle").style.display = name==="delivery" ? "none" : "";
+  document.querySelectorAll(".qonly").forEach(el=>el.style.display = name==="delivery" ? "none" : "");
   renderStats();
   document.getElementById("viewListBtn").classList.toggle("active", name==="list");
   document.getElementById("viewDetailBtn").classList.toggle("active", name==="detail");
-  document.getElementById("viewDeliveryBtn").classList.toggle("active", name==="delivery");
 }
 function leaveDeliveryOk(){
   return document.getElementById("deliveryView").style.display==="none" || delivery.confirmLeave();
@@ -894,11 +895,11 @@ document.getElementById("viewListBtn").addEventListener("click", async ()=>{
   setMainView("list");
   renderTable();
 });
-document.getElementById("viewDeliveryBtn").addEventListener("click", async ()=>{
+async function openDeliveryView(){
   await flushDetailEdits();
   setMainView("delivery");
   delivery.show();
-});
+}
 document.getElementById("bulkDeliveryBtn").addEventListener("click", ()=>{
   const ids = selectedInListOrder();
   if(!ids.length) return;
