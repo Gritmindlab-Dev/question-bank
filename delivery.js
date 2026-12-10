@@ -41,7 +41,7 @@ export function blankDelivery() {
 }
 
 // ---------- 첨부 파일 (Firestore에 나눠 저장: deliveries/{id}/files/{fileId}_{n}) ----------
-export const FILE_KINDS = ["견적서", "시험지", "정답·해설", "기타"];
+export const FILE_KINDS = ["견적서", "시험지", "정답 및 해설", "기타"];
 export const MAX_FILE_MB = 20;
 const CHUNK = 700 * 1024; // base64 글자 수 기준 (문서 1개 1MB 제한 아래)
 export function splitChunks(str, size = CHUNK) {
@@ -174,7 +174,7 @@ export function shortLineName(name) {
   return extra && base !== "모의고사" ? base + "(" + extra + ")" : base;
 }
 export function linesSummary(lines) {
-  return (lines || []).map(l => shortLineName(l.name) + " " + (Number(l.unitPrice) || 0).toLocaleString() + "원/" + l.unit).join(" · ");
+  return (lines || []).map(l => shortLineName(l.name) + " " + (Number(l.unitPrice) || 0).toLocaleString() + "원/" + l.unit).join(", ");
 }
 
 export function answerKeyText(items, getQ) {
@@ -186,7 +186,7 @@ export function answerKeyText(items, getQ) {
   }).join("  ");
 }
 
-export const CSV_HEAD = ["납품번호", "학교·기관", "대상", "시험명", "체계", "형태", "시험방식", "문항수", "납품부수", "응시인원", "발주일", "발송일", "응시예정일", "응시일", "해설", "해설방식", "해설제공일", "해설링크", "학생용보고서", "학교용보고서", "보고서발송예정일", "보고서발송일", "상태", "견적일", "사업자구분", "공급가액", "부가세", "합계", "견적단가", "견적서링크", "담당자", "연락처", "문항구성(번호-ID)", "첨부파일", "메모"];
+export const CSV_HEAD = ["납품번호", "학교 및 기관", "대상", "시험명", "체계", "형태", "시험방식", "문항수", "납품부수", "응시인원", "발주일", "발송일", "응시예정일", "응시일", "해설", "해설방식", "해설제공일", "해설링크", "학생용보고서", "학교용보고서", "보고서발송예정일", "보고서발송일", "상태", "견적일", "사업자구분", "공급가액", "부가세", "합계", "견적단가", "견적서링크", "담당자", "연락처", "문항구성(번호-ID)", "첨부파일", "메모"];
 
 // CSV 한 줄씩 나누기 (따옴표·줄바꿈 포함 칸 처리, 맨 앞 BOM 제거)
 export function parseCsv(text) {
@@ -223,7 +223,7 @@ export function csvRecordToDelivery(rec, before) {
   d.quote = { ...blankDelivery().quote, ...(d.quote || {}) };
   const has = (k) => rec[k] !== undefined && String(rec[k]).trim() !== "";
   const set = (k, fn) => { if (has(k)) fn(String(rec[k]).trim()); };
-  set("학교·기관", v => d.school = v); set("학교", v => d.school = v);
+  set("학교·기관", v => d.school = v); set("학교 및 기관", v => d.school = v); set("학교", v => d.school = v);
   set("대상", v => d.target = v); set("시험명", v => d.examTitle = v);
   set("체계", v => d.framework = /공통/.test(v) ? "new" : "old");
   set("형태", v => d.edition = /맞춤/.test(v) ? "맞춤형(학교 로고)" : "기본형");
@@ -317,7 +317,7 @@ export function initDelivery(ctx) {
     const totalCopies = list.reduce((n, d) => n + (Number(d.copies) || 0), 0);
     const schools = new Set(list.map(d => normSchool(d.school)).filter(Boolean)).size;
     const totalWon = list.reduce((n, d) => n + totalAmount(d), 0);
-    $("dvSummary").innerHTML = '납품 <b>' + list.length + '</b>건 · 학교 및 기관 <b>' + schools + '</b>곳 · 총 <b>' + totalCopies.toLocaleString() + '</b>부 · 출제 문항 <b>' + totalQ + '</b>개 · 견적 합계 <b>' + won(totalWon) + '</b>';
+    $("dvSummary").innerHTML = '납품 <b>' + list.length + '</b>건, 학교 및 기관 <b>' + schools + '</b>곳, 총 <b>' + totalCopies.toLocaleString() + '</b>부, 출제 문항 <b>' + totalQ + '</b>개, 견적 합계 <b>' + won(totalWon) + '</b>';
     if (viewMode === "school") { renderSchoolView(list); return; }
     if (!list.length) {
       $("deliveryList").innerHTML = '<div class="emptyrow" style="background:var(--card);border:1px solid var(--line);border-radius:12px;">' +
@@ -335,7 +335,7 @@ export function initDelivery(ctx) {
         '<td class="datecell"><b>' + (d.examDate ? fmt(d.examDate) : (d.examPlannedDate ? '<span class="dvplanned">' + fmt(d.examPlannedDate) + ' 예정</span>' : fmt(""))) + '</b></td>' +
         '<td><b>' + esc(d.school || "-") + '</b>' + (d.target ? ' <span class="subdom">' + esc(d.target) + '</span>' : '') + '</td>' +
         '<td>' + esc(d.examTitle || "-") + (files ? ' <span class="dvkind" title="첨부 파일">📎' + files + '</span>' : '') + '</td>' +
-        '<td style="font-size:11.5px;white-space:nowrap;">' + (d.framework === "new" ? "직업공통" : "(구)직업기초") + ' · ' + esc((d.edition || "").replace("(학교 로고)", "")) + ' · ' + esc(d.mode || "") + '</td>' +
+        '<td style="font-size:11.5px;white-space:nowrap;">' + (d.framework === "new" ? "직업공통" : "(구)직업기초") + ', ' + esc((d.edition || "").replace("(학교 로고)", "")) + ', ' + esc(d.mode || "") + '</td>' +
         '<td class="datecell">' + (d.items || []).length + '</td>' +
         '<td class="datecell">' + (d.copies !== "" && d.copies != null ? Number(d.copies).toLocaleString() : "-") + '</td>' +
         '<td style="font-size:11.5px;">' + (ex.included ? esc((ex.methods || []).map(m => m.replace(/\(.*\)/, "")).join(", ") || "포함") : '<span style="color:var(--muted)">없음</span>') + '</td>' +
@@ -370,7 +370,7 @@ export function initDelivery(ctx) {
       const copies = ds.reduce((n, d) => n + (Number(d.copies) || 0), 0);
       const qset = new Set(ds.flatMap(d => (d.items || []).map(i => i.qid)));
       html += '<div class="dvschool"><div class="dvschoolhead"><b>' + esc(name) + '</b>' +
-        '<span>납품 ' + ds.length + '건 · ' + copies.toLocaleString() + '부 · 출제 문항 ' + qset.size + '개 · ' + won(ds.reduce((n, d) => n + totalAmount(d), 0)) + '</span></div>' +
+        '<span>납품 ' + ds.length + '건, ' + copies.toLocaleString() + '부, 출제 문항 ' + qset.size + '개, ' + won(ds.reduce((n, d) => n + totalAmount(d), 0)) + '</span></div>' +
         '<table class="qtable dvtable"><tbody>' + ds.map(d =>
           '<tr data-dvid="' + esc(d.id) + '"><td class="idcell">' + esc(d.id) + '</td><td>' + esc(d.examTitle || "-") + (d.target ? ' <span class="subdom">' + esc(d.target) + '</span>' : '') + '</td>' +
           '<td class="datecell">응시 ' + esc(d.examDate || (d.examPlannedDate ? d.examPlannedDate + "(예정)" : "-")) + '</td><td class="datecell">' + (Number(d.copies) || 0).toLocaleString() + '부</td><td class="datecell">' + (d.items || []).length + '문항</td>' +
@@ -430,13 +430,13 @@ export function initDelivery(ctx) {
     const curMethod = (ex.methods || [])[0] || EXPLAIN_METHODS[0];
     $("deliveryEditor").innerHTML =
       '<div class="dvhead"><button class="btn ghost small" id="dvBack">← 납품 목록</button>' +
-      '<h2>' + (editingIsNew ? "새 납품 등록" : esc(d.id) + " · " + esc(d.school || "")) + '</h2>' +
+      '<h2>' + (editingIsNew ? "새 납품 등록" : esc(d.id) + "  " + esc(d.school || "")) + '</h2>' +
       '<div style="flex:1"></div>' +
       (editingIsNew ? '' : '<button class="btn danger small" id="dvDelete">삭제</button>') +
       '<button class="btn primary" id="dvSave">저장</button></div>' +
 
       '<div class="dvgrid">' +
-      '<section class="dvcard dvquote"><h3>견적 <span class="dvcount">견적서 PDF를 올리면 학교·금액·단가·부수가 자동으로 채워져요</span></h3>' +
+      '<section class="dvcard dvquote"><h3>견적 <span class="dvcount">견적서 PDF를 올리면 학교, 금액, 단가, 부수가 자동으로 채워져요</span></h3>' +
         '<div class="dvupload dvwide"><b style="font-size:12.5px;">견적서 파일 올리기</b><input type="file" id="dvQuoteFile" multiple><div id="dvQuoteFiles"></div></div>' +
         '<div class="formgrid2">' +
           field("견적일", "quote.date", { type: "date" }) +
@@ -453,7 +453,7 @@ export function initDelivery(ctx) {
       '<section class="dvcard"><h3>학교 및 기관</h3>' +
         field("학교 및 기관명", "school", { placeholder: "예: 수도전기공업고등학교", list: "dvSchoolList" }) +
         '<datalist id="dvSchoolList">' + schoolNames().map(n => '<option value="' + esc(n) + '">').join("") + '</datalist>' +
-        field("대상 (학년·과정)", "target", { placeholder: "예: 3학년 전기과" }) +
+        field("대상 (학년, 과정)", "target", { placeholder: "예: 3학년 전기과" }) +
         '<div class="formgrid2">' + field("담당자", "contactName") + field("연락처", "contactPhone") + '</div>' +
         field("이메일", "contactEmail") +
       '</section>' +
@@ -495,7 +495,7 @@ export function initDelivery(ctx) {
 
       '<section class="dvcard"><h3>문항 구성 <span class="dvcount" id="dvItemCount">' + d.items.length + '문항</span></h3>' +
         '<div class="dvadd">' +
-          '<input type="text" id="dvAddIds" placeholder="문항 ID 입력 (여러 개는 띄어쓰기·쉼표로: COM-0001 COM-0002)">' +
+          '<input type="text" id="dvAddIds" placeholder="문항 ID 입력 (여러 개는 띄어쓰기나 쉼표로: COM-0001 COM-0002)">' +
           '<button class="btn small" id="dvAddBtn">추가</button>' +
           '<button class="btn small ghost" id="dvAddSelected">문제 목록에서 선택한 문항 추가</button>' +
           '<button class="btn small ghost" id="dvRenumber">번호 1부터 다시 매기기</button>' +
@@ -508,15 +508,15 @@ export function initDelivery(ctx) {
         '<div class="dvkey"><b>정답표</b> <span id="dvKey"></span></div>' +
       '</section>' +
 
-      '<section class="dvcard"><h3>첨부 파일 <span class="dvcount">견적서·시험지·해설 등 (파일당 ' + MAX_FILE_MB + 'MB까지)</span></h3>' +
+      '<section class="dvcard"><h3>첨부 파일 <span class="dvcount">견적서, 시험지, 해설 등 (파일당 ' + MAX_FILE_MB + 'MB까지)</span></h3>' +
         '<div class="dvupload"><select id="dvFileKind">' + FILE_KINDS.map(k => '<option>' + k + '</option>').join("") + '</select>' +
         '<input type="file" id="dvFileInput" multiple><span id="dvFileStatus" class="dvcount"></span></div>' +
         '<div id="dvFiles"></div>' +
       '</section>' +
 
-      '<section class="dvcard"><h3>링크·메모</h3><div class="formgrid2">' +
+      '<section class="dvcard"><h3>링크 및 메모</h3><div class="formgrid2">' +
         field("시험지 파일 링크", "files.examLink", { placeholder: "구글드라이브 등 공유 링크" }) +
-        field("정답·해설 파일 링크", "files.answerLink", { placeholder: "https://" }) +
+        field("정답 및 해설 파일 링크", "files.answerLink", { placeholder: "https://" }) +
       '</div>' + field("기타 링크", "files.etcLink") + field("메모", "memo", { type: "textarea" }) +
       '</section>' +
       '<div id="dvMsg"></div>';
@@ -608,7 +608,7 @@ export function initDelivery(ctx) {
     const { same, recent } = prevPricesFor(editing);
     const list = same.length ? same : recent;
     pb.innerHTML = list.length ? '<div class="dvprev"><b>' + (same.length ? "이 학교 지난 견적" : "최근 다른 견적") + '</b>' +
-      list.map(x => '<div>' + esc(x.quote.date || x.orderDate || "") + ' · ' + esc(x.school) + ' · ' + esc(linesSummary(x.quote.lines)) + ' · 합계 ' + won(totalAmount(x)) + '</div>').join("") + '</div>' : '';
+      list.map(x => '<div>' + esc(x.quote.date || x.orderDate || "") + ', ' + esc(x.school) + ', ' + esc(linesSummary(x.quote.lines)) + ', 합계 ' + won(totalAmount(x)) + '</div>').join("") + '</div>' : '';
   }
   function renderDue() {
     const box = $("dvDue"); if (!box) return;
@@ -624,7 +624,7 @@ export function initDelivery(ctx) {
     editing.quote = calcQuote(editing.quote);
     const q = editing.quote;
     box.innerHTML = q.supply === "" ? '<span style="color:var(--muted)">공급가액을 넣으면 자동 계산돼요</span>'
-      : '부가세 <b>' + won(q.vat) + '</b> · 합계 <b>' + won(q.total) + '</b>';
+      : '부가세 <b>' + won(q.vat) + '</b>, 합계 <b>' + won(q.total) + '</b>';
     const link = (q.link || "").trim();
     $("dvQuoteOpen").innerHTML = /^https?:\/\//.test(link) ? '<a class="btn small ghost" href="' + esc(link) + '" target="_blank" rel="noopener">견적서 열기 ↗</a>' : '';
   }
@@ -770,7 +770,7 @@ export function initDelivery(ctx) {
     const rows = analysis.rows;
     const nMatch = rows.filter(r => r.accept).length, nReg = rows.filter(r => !r.accept && r.register).length;
     let html = '<div class="dvanalysis">' + (analysis.ocr ? '<div class="dvocrnote">그림으로 된 PDF라 <b>글자 인식(OCR)</b>으로 읽었어요. 오타가 있을 수 있어서, 문제은행에 없는 문항은 기본으로 "제외"해 두었어요. 일치도 50~70%는 직접 확인해 주세요.</div>' : '') +
-      '<div class="dvanalysishead"><b>' + esc(analysis.file.name) + '</b> — ' + rows.length + '문항 인식 · 문제은행과 일치 <b>' + nMatch + '</b> · 새로 등록 <b>' + nReg + '</b> · 제외 <b>' + (rows.length - nMatch - nReg) + '</b></div>' +
+      '<div class="dvanalysishead"><b>' + esc(analysis.file.name) + '</b> — ' + rows.length + '문항 인식, 문제은행과 일치 <b>' + nMatch + '</b>, 새로 등록 <b>' + nReg + '</b>, 제외 <b>' + (rows.length - nMatch - nReg) + '</b></div>' +
       '<table class="qtable dvitems"><thead><tr><th>번호</th><th>파일에서 인식한 문제</th><th>문제은행 문항</th><th>일치도</th><th>처리</th></tr></thead><tbody>';
     rows.forEach((r, i) => {
       const pct = Math.round(r.sim * 100);
@@ -844,10 +844,10 @@ export function initDelivery(ctx) {
     const parts = [q.school || d.school, "견적일 " + (q.date || "-"), q.bizType, "공급가액 " + won(d.quote.supply), "부가세 " + won(d.quote.vat), "합계 " + won(d.quote.total)];
     if (q.copies) parts.push(q.copies + "부(응시 인원 " + d.applicants + "명)");
     if (q.questionCount) parts.push(q.questionCount + "제 → 시험 " + d.timeLimit + "분");
-    if (q.studentReport || q.schoolReport) parts.push([q.studentReport ? "학생용" : "", q.schoolReport ? "학교용" : ""].filter(Boolean).join("·") + " 보고서 체크");
+    if (q.studentReport || q.schoolReport) parts.push([q.studentReport ? "학생용" : "", q.schoolReport ? "학교용" : ""].filter(Boolean).join(", ") + " 보고서 체크");
     if (q.lines.length) parts.push("단가 " + linesSummary(q.lines));
     if (q.total !== "" && q.total !== d.quote.total) parts.push("(견적서 총계 " + won(q.total) + "와 계산이 달라요. 확인해 주세요)");
-    return parts.join(" · ");
+    return parts.join(", ");
   }
 
   // (예전 방식) 견적서 PDF를 읽어 견적 칸 채우기
@@ -863,7 +863,7 @@ export function initDelivery(ctx) {
       const filled = ["견적일 " + (q.date || "-"), q.bizType, "공급가액 " + won(q.supply), "부가세 " + won(q.vat), "합계 " + won(d.quote.total)];
       if (q.total !== "" && q.total !== d.quote.total) filled.push("(견적서 총계 " + won(q.total) + "와 계산이 달라요. 확인해 주세요)");
       await save();
-      msg("견적서를 읽어 채웠어요: " + filled.join(" · ") + (q.copies ? " · " + q.copies + "부" : ""));
+      msg("견적서를 읽어 채웠어요: " + filled.join(", ") + (q.copies ? ", " + q.copies + "부" : ""));
     } catch (e) { console.error(e); msg("견적서는 첨부했지만 내용을 읽지 못했어요: " + friendlyError(e), true); }
   }
 
@@ -1026,8 +1026,8 @@ export function initDelivery(ctx) {
     let ok = 0;
     for (const file of files) {
       try {
-        line("· " + file.name + " 분석 중…");
-        const rows = await ctx.analyzeExamFile(file, (t) => { prog = file.name + " · " + t; draw(); });
+        line("- " + file.name + " 분석 중…");
+        const rows = await ctx.analyzeExamFile(file, (t) => { prog = file.name + ", " + t; draw(); });
         prog = ""; draw();
         const meta = await ctx.fileMeta(file);
         const d = blankDelivery();
@@ -1056,7 +1056,7 @@ export function initDelivery(ctx) {
         line("  ✓ " + d.id + " " + d.school + " — " + rows.length + "문항 (일치 " + matched + (regNew ? ", 새로 등록 " + made : ", 문제은행에 없어 제외 " + skipped) + ")");
       } catch (e) { console.error(e); line("  ✕ " + file.name + ": " + friendlyError(e)); }
     }
-    line("끝났어요: " + ok + "/" + files.length + "건 등록. 목록에서 학교명·응시일·부수를 확인해 주세요. (한꺼번에 고치려면 CSV 내보내기 → 수정 → CSV 가져오기)");
+    line("끝났어요: " + ok + "/" + files.length + "건 등록. 목록에서 학교명, 응시일, 부수를 확인해 주세요. (한꺼번에 고치려면 CSV 내보내기 → 수정 → CSV 가져오기)");
     const inp = $("dvBulkExamFiles"); if (inp) inp.value = "";
     renderListKeepPanel();
   }
@@ -1079,10 +1079,10 @@ export function initDelivery(ctx) {
     }).filter(p => p.d.school);
     const nNew = plan.filter(p => !p.before).length, nUpd = plan.length - nNew;
     const unknownQ = plan.flatMap(p => p.d.items.filter(i => !getQ(i.qid)).map(i => i.qid));
-    box.innerHTML = '<div class="dvanalysis"><b>' + esc(file.name) + '</b> — 새로 추가 <b>' + nNew + '</b>건 · 수정 <b>' + nUpd + '</b>건' +
+    box.innerHTML = '<div class="dvanalysis"><b>' + esc(file.name) + '</b> — 새로 추가 <b>' + nNew + '</b>건, 수정 <b>' + nUpd + '</b>건' +
       (unknownQ.length ? '<div class="dvwarn" style="display:inline-block;margin-left:8px;">문제은행에 없는 문항 ID ' + unknownQ.length + '개는 빼고 넣어요</div>' : '') +
-      '<div class="dvbulklog">' + plan.slice(0, 30).map(p => (p.before ? "수정 " + esc(p.before.id) : "추가") + " · " + esc(p.d.school) + " · " + esc(p.d.examTitle || "-") + " · 응시 " + esc(p.d.examDate || "-") + " · " + (p.d.copies || 0) + "부").join("<br>") + (plan.length > 30 ? "<br>…" : "") + '</div>' +
-      '<div class="dvanalysisfoot"><span class="dvcount">빈 칸은 기존 값을 그대로 둬요. 부가세·합계는 공급가액으로 다시 계산해요.</span><div style="flex:1"></div><button class="btn small ghost" id="dvCsvCancel">취소</button><button class="btn small primary" id="dvCsvApply">반영하기</button></div></div>';
+      '<div class="dvbulklog">' + plan.slice(0, 30).map(p => (p.before ? "수정 " + esc(p.before.id) : "추가") + ", " + esc(p.d.school) + ", " + esc(p.d.examTitle || "-") + ", 응시 " + esc(p.d.examDate || "-") + ", " + (p.d.copies || 0) + "부").join("<br>") + (plan.length > 30 ? "<br>…" : "") + '</div>' +
+      '<div class="dvanalysisfoot"><span class="dvcount">빈 칸은 기존 값을 그대로 둬요. 부가세와 합계는 공급가액으로 다시 계산해요.</span><div style="flex:1"></div><button class="btn small ghost" id="dvCsvCancel">취소</button><button class="btn small primary" id="dvCsvApply">반영하기</button></div></div>';
     $("dvCsvCancel").addEventListener("click", () => { box.innerHTML = ""; });
     $("dvCsvApply").addEventListener("click", async () => {
       const btn = $("dvCsvApply"); btn.disabled = true; let done = 0;
@@ -1108,7 +1108,7 @@ export function initDelivery(ctx) {
     a.download = name; document.body.appendChild(a); a.click(); a.remove();
   }
   function downloadTemplate() {
-    const ex = { "학교·기관": "수도전기공업고등학교", "대상": "3학년", "시험명": "2026 NCS 실전 모의고사 1회", "체계": "(구)직업기초능력", "형태": "기본형", "시험방식": "OMR",
+    const ex = { "학교 및 기관": "수도전기공업고등학교", "대상": "3학년", "시험명": "2026 NCS 실전 모의고사 1회", "체계": "(구)직업기초능력", "형태": "기본형", "시험방식": "OMR",
       "납품부수": "120", "응시인원": "120", "발주일": "2026-11-20", "발송일": "2026-12-01", "응시예정일": "2026-12-20", "응시일": "", "해설": "O", "해설방식": "해설지(PDF/한글)",
       "학생용보고서": "O", "학교용보고서": "O", "상태": "응시 완료", "견적일": "2026-11-20", "사업자구분": "과세", "공급가액": "1000000", "담당자": "홍길동", "연락처": "010-0000-0000", "메모": "예시 줄 — 지우고 쓰세요" };
     downloadCsv("납품기록_양식.csv", [CSV_HEAD, CSV_HEAD.map(h => ex[h] || "")]);
@@ -1137,7 +1137,7 @@ export function initDelivery(ctx) {
   $("dvBulkToggle").addEventListener("click", () => {
     const bar = $("dvBulkBar"); const open = bar.style.display === "none";
     bar.style.display = open ? "" : "none";
-    $("dvBulkToggle").textContent = "일괄 등록·CSV 가져오기 " + (open ? "▴" : "▾");
+    $("dvBulkToggle").textContent = "일괄 등록 및 CSV 가져오기 " + (open ? "▴" : "▾");
   });
   $("dvBulkExamFiles").addEventListener("change", (e) => { const fs_ = Array.from(e.target.files || []); if (fs_.length) bulkExamImport(fs_); });
   $("dvCsvFile").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) csvImport(f); });

@@ -89,7 +89,7 @@ test('견적서 PDF 글 읽기 (군산기계공고 견적서 형식)', async () 
   assert.deepEqual([q.lines[0].qty, q.lines[0].unit, q.lines[0].unitPrice, q.lines[0].amount], [18, '부', 14000, 252000]);
   assert.deepEqual([q.lines[1].unit, q.lines[1].unitPrice], ['명', 5000]);
   const { linesSummary } = await import('./delivery.js');
-  assert.equal(linesSummary(q.lines), '모의고사 14,000원/부 · 보고서(학생용) 5,000원/명');
+  assert.equal(linesSummary(q.lines), '모의고사 14,000원/부, 보고서(학생용) 5,000원/명');
 });
 
 test('보고서 발송 예정일 = 응시일 + 영업일 14일 (주말 제외), 시험 시간 = 문항 수 + 10', async () => {
