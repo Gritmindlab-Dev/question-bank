@@ -2,7 +2,7 @@ import { SIM_THRESHOLD, questionSimilarity, bestDuplicate } from "./duplicate-ch
 import { mergePatches, contentDifferences } from "./duplicate-merge.mjs";
 import { firebaseConfig } from "./firebase-config.js";
 import { splitOcrExam } from "./ocr-split.mjs?v=20261210";
-import { initDelivery } from "./delivery.js?v=20261210-layout";
+import { initDelivery } from "./delivery.js?v=20261210-sched";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
