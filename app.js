@@ -1,7 +1,7 @@
 import { SIM_THRESHOLD, questionSimilarity, bestDuplicate } from "./duplicate-check.mjs";
 import { mergePatches, contentDifferences } from "./duplicate-merge.mjs";
 import { firebaseConfig } from "./firebase-config.js";
-import { initDelivery } from "./delivery.js?v=20261210-dvtab";
+import { initDelivery } from "./delivery.js?v=20261210-analyze";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
@@ -625,7 +625,7 @@ function renderStats(){
     '<div class="fwtabs">'+
       '<button type="button" class="fwtab'+(!isNew&&!inDelivery?" active":"")+'" data-fwtab="old">(구)직업기초능력 <b>'+allQuestions.filter(q=>q.domain).length+'</b> <span>10개 영역</span></button>'+
       '<button type="button" class="fwtab'+(isNew&&!inDelivery?" active":"")+'" data-fwtab="new">직업공통능력 <b>'+allQuestions.filter(q=>q.domainNew).length+'</b> <span>7개 영역 · 2026 개편</span></button>'+
-      '<button type="button" class="fwtab dvfwtab'+(inDelivery?" active":"")+'" data-fwtab="delivery">📦 납품 관리 <b>'+delivery.count()+'</b> <span>건</span></button>'+
+      '<button type="button" class="fwtab dvfwtab'+(inDelivery?" active":"")+'" data-fwtab="delivery">납품 관리 <b>'+delivery.count()+'</b> <span>건</span></button>'+
     '</div>';
   if(!inDelivery){
     html += '<div class="statline">';
@@ -938,6 +938,35 @@ const delivery = initDelivery({
     openDetailFor(id);
   },
   onShow: ()=>{},
+  // 시험지 파일(PDF/DOCX) → 문항 나누기 → 문제은행과 대조
+  analyzeExamFile: async (file)=>{
+    const name = file.name.toLowerCase();
+    let text = "";
+    if(name.endsWith(".pdf")){
+      if(!window.pdfjsLib) throw new Error("PDF 처리 라이브러리를 불러오지 못했어요. 새로고침 후 다시 해 주세요.");
+      text = await extractPdfText(file);
+    } else if(name.endsWith(".docx")){
+      if(!window.mammoth) throw new Error("DOCX 처리 라이브러리를 불러오지 못했어요.");
+      text = await extractDocxText(file);
+    } else throw new Error("PDF 또는 DOCX 파일만 분석할 수 있어요. 한글 파일은 PDF로 저장해서 올려 주세요.");
+    const items = parseExamText(text, "의사소통능력", "", "미정", "");
+    return items.map((item, i)=>{
+      const best = bestDuplicate(item, allQuestions);
+      return { no: item.examQuestionNumber || (i+1), item, q: best.q, sim: best.sim };
+    });
+  },
+  registerQuestion: async (item, {source, framework, createdDate})=>{
+    const isNewFw = framework === "new";
+    const area = item.domain || "";
+    return await addNew({
+      domain: isNewFw ? "" : area, domainNew: isNewFw && NEW_AREAS.includes(area) ? area : "",
+      source: source || "", stem: item.stem, passage: item.passage, choices: item.choices,
+      answer: item.answer || "", difficulty: item.difficulty || "미정", type: item.type || "미정", subType: item.subType || "",
+      images: item.images || [], usageLog: [], needsImage: !!item.needsImage, createdDate: createdDate || "",
+      examQuestionNumber: item.examQuestionNumber ?? null
+    });
+  },
+  simThreshold: SIM_THRESHOLD,
   onChange: ()=>{ try{ renderStats(); }catch(e){} }
 });
 function openDetailFor(id){
@@ -2163,6 +2192,7 @@ function parseBlock(text){
 const NOISE_PATTERNS = [
   /^직업기초능력평가$/, /NCS\s*실전모의고사/, /^혼합형/, /^학교맞춤/, /^Copyright/i,
   /^\(계속\s*\)$/, /^\(\s*\)$/, /^-\s*끝\s*-$/, /^문제의 답을 다시/, /^문항\s*수/, /^시험시간/, /^\d+\/\d+$/,
+  /QR\s*코드를?\s*스캔/, /^아래\s*QR/, /^학교명,?\s*학번/, /정확하게\s*기입해\s*주시기/,
   /^:\s*\d+$/, /^&?PSAT$/i, /^이\s*름\s*점\s*수$/, /^BIG\s*[34]$/i, /^영역구분형$/,/^:\s*\d+\s*\d+\s*\/\s*\d+$/
 ];
 const DOMAIN_NAMES = Object.keys(DOMAIN_CODE);
