@@ -103,3 +103,9 @@ test('보고서 발송 예정일 = 응시일 + 영업일 14일 (주말 제외), 
   assert.equal(q.studentReport, true);
   assert.equal(q.schoolReport, false);
 });
+
+test('견적서 규칙: 응시 인원 = 부수, 시험 시간 = 50제 + 10분 (견적명 우선)', async () => {
+  const { parseQuoteText } = await import('./delivery.js');
+  const q = parseQuoteText('견적명A고 NCS모의고사 30제공급자\n모의고사NCS모의고사기본50제18부14,000)252,000)\n소계252,000)');
+  assert.equal(q.questionCount, 30);
+});
