@@ -296,18 +296,21 @@ export function initDelivery(ctx) {
   function filtered() {
     const kw = $("dvSearch").value.trim().toLowerCase();
     const yr = $("dvYear").value, st = $("dvStatus").value;
+    return sortedAll().filter(d => {
+      if (yr && !(examDay(d) || d.orderDate || "").startsWith(yr)) return false;
+      if (st && d.status !== st) return false;
+      if (kw && ![d.id, d.school, d.examTitle, d.examType, d.target, d.contactName, d.memo].join(" ").toLowerCase().includes(kw)) return false;
+      return true;
+    });
+  }
+  function sortedAll() {
     const sort = $("dvSort").value;
     const cmp = {
       examAsc: (a, b) => examSortKey(a).localeCompare(examSortKey(b)) || a.id.localeCompare(b.id),
       examDesc: (a, b) => examDay(b).localeCompare(examDay(a)) || b.id.localeCompare(a.id),
       order: (a, b) => (b.orderDate || "").localeCompare(a.orderDate || "") || b.id.localeCompare(a.id)
     }[sort] || ((a, b) => 0);
-    return deliveries.slice().sort(cmp).filter(d => {
-      if (yr && !(examDay(d) || d.orderDate || "").startsWith(yr)) return false;
-      if (st && d.status !== st) return false;
-      if (kw && ![d.id, d.school, d.examTitle, d.examType, d.target, d.contactName, d.memo].join(" ").toLowerCase().includes(kw)) return false;
-      return true;
-    });
+    return deliveries.slice().sort(cmp);
   }
   function statusChip(s) {
     const [c, bg] = STATUS_COLOR[s] || ["#666", "#eee"];
@@ -329,11 +332,13 @@ export function initDelivery(ctx) {
       return;
     }
     const fmt = (v) => v ? esc(v.replace(/-/g, ".")) : '<span style="color:var(--muted)">-</span>';
-    let html = '<table class="qtable dvtable"><thead><tr><th>발주일</th><th>발송일</th><th>응시일</th><th>학교 및 기관</th><th>시험명</th><th class="dvtypecol">시험 유형</th><th>문항</th><th>부수</th><th>견적</th><th>상태</th></tr></thead><tbody>';
+    const allChecked = list.length && list.every(d => selected.has(d.id));
+    let html = '<table class="qtable dvtable"><thead><tr><th style="width:28px;"><input type="checkbox" id="dvSelAll"' + (allChecked ? " checked" : "") + '></th><th>발주일</th><th>발송일</th><th>응시일</th><th>학교 및 기관</th><th>시험명</th><th class="dvtypecol">시험 유형</th><th>문항</th><th>부수</th><th>견적</th><th>상태</th></tr></thead><tbody>';
     list.forEach(d => {
       const ex = d.explanation || {};
       const files = (d.attachments || []).length;
       html += '<tr data-dvid="' + esc(d.id) + '" title="' + esc(d.id) + '">' +
+        '<td class="dvselcell"><input type="checkbox" data-dvsel="' + esc(d.id) + '"' + (selected.has(d.id) ? " checked" : "") + '></td>' +
         '<td class="datecell">' + fmt(d.orderDate) + '</td>' +
         '<td class="datecell">' + fmt(d.deliveryDate) + '</td>' +
         '<td class="datecell"><b>' + (d.examDate ? fmt(d.examDate) : (d.examPlannedDate ? '<span class="dvplanned">' + fmt(d.examPlannedDate) + ' 예정</span>' : fmt(""))) + '</b></td>' +
@@ -347,11 +352,25 @@ export function initDelivery(ctx) {
     });
     html += '</tbody></table>';
     $("deliveryList").innerHTML = html;
-    $("deliveryList").querySelectorAll("[data-dvid]").forEach(tr => tr.addEventListener("click", () => openEditor(tr.getAttribute("data-dvid"))));
+    $("deliveryList").querySelectorAll("[data-dvid]").forEach(tr => tr.addEventListener("click", (e) => {
+      if (e.target.closest(".dvselcell")) return;
+      openEditor(tr.getAttribute("data-dvid"));
+    }));
+    $("deliveryList").querySelectorAll("[data-dvsel]").forEach(cb => cb.addEventListener("change", () => {
+      const id = cb.getAttribute("data-dvsel"); cb.checked ? selected.add(id) : selected.delete(id); updateSelCount();
+    }));
+    const all = $("dvSelAll");
+    if (all) all.addEventListener("change", () => { list.forEach(d => all.checked ? selected.add(d.id) : selected.delete(d.id)); renderList(); });
+    updateSelCount();
+  }
+  function updateSelCount() {
+    [...selected].forEach(id => { if (!deliveries.find(d => d.id === id)) selected.delete(id); });
+    const b = $("dvExportSel"); if (b) b.textContent = "선택 내보내기 (" + selected.size + ")";
   }
 
   // ---------- 학교별 보기 ----------
   let viewMode = "list";
+  const selected = new Set();
   function renderSchoolView(list) {
     // 줄임말이 달라도 같은 학교로 묶음 (예: 수도전기공고 = 수도전기공업고등학교). 표시는 가장 긴 이름.
     const groups = {};
@@ -1107,7 +1126,7 @@ export function initDelivery(ctx) {
         line("  ✓ " + d.id + " " + d.school + " — " + rows.length + "문항 (일치 " + matched + (regNew ? ", 새로 등록 " + made : ", 문제은행에 없어 제외 " + skipped) + ")");
       } catch (e) { console.error(e); line("  ✕ " + file.name + ": " + friendlyError(e)); }
     }
-    line("끝났어요: " + ok + "/" + files.length + "건 등록. 목록에서 학교명, 응시일, 부수를 확인해 주세요. (한꺼번에 고치려면 CSV 내보내기 → 수정 → CSV 가져오기)");
+    line("끝났어요: " + ok + "/" + files.length + "건 등록. 목록에서 학교명, 응시일, 부수를 확인해 주세요. (한꺼번에 고치려면 엑셀 내보내기 → 수정 → 엑셀 가져오기)");
     const inp = $("dvBulkExamFiles"); if (inp) inp.value = "";
     renderListKeepPanel();
   }
@@ -1118,9 +1137,14 @@ export function initDelivery(ctx) {
   // ---------- CSV 가져오기 (구글 시트·엑셀에서 고친 뒤 다시 올리기) ----------
   async function csvImport(file) {
     const box = $("dvBulkPanel");
-    let text = await file.text();
-    const rows = parseCsv(text);
-    if (rows.length < 2) { box.innerHTML = '<div class="dupBox">CSV에 내용이 없어요.</div>'; return; }
+    let rows;
+    if (/\.xlsx?$/i.test(file.name)) {
+      const X = await loadXlsx();
+      const wb = X.read(await file.arrayBuffer(), { type: "array", cellDates: false });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      rows = X.utils.sheet_to_json(ws, { header: 1, raw: false, defval: "" }).map(r => r.map(v => String(v)));
+    } else rows = parseCsv(await file.text());
+    if (rows.length < 2) { box.innerHTML = '<div class="dupBox">파일에 내용이 없어요.</div>'; return; }
     const head = rows[0].map(h => h.trim());
     const recs = rows.slice(1).filter(r => r.some(c => String(c).trim())).map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] ?? "").trim()])));
     const plan = recs.map(rec => {
@@ -1144,35 +1168,49 @@ export function initDelivery(ctx) {
           await persistDelivery(p.d, p.before);
           btn.textContent = "반영 중… " + (++done) + "/" + plan.length;
         }
-        box.innerHTML = '<div class="okBox">CSV에서 ' + done + '건을 반영했어요.</div>';
+        box.innerHTML = '<div class="okBox">파일에서 ' + done + '건을 반영했어요.</div>';
       } catch (e) { console.error(e); box.innerHTML = '<div class="dupBox">' + done + '건 반영 후 멈췄어요: ' + esc(friendlyError(e)) + '</div>'; }
       const inp = $("dvCsvFile"); if (inp) inp.value = "";
       renderListKeepPanel();
     });
   }
 
-  // ---------- CSV 내보내기 (엑셀에서 열림) ----------
-  function downloadCsv(name, rows) {
-    const csv = "﻿" + rows.map(r => r.map(v => '"' + String(v ?? "").replace(/"/g, '""') + '"').join(",")).join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  }
-  function downloadTemplate() {
-    const ex = { "학교 및 기관": "수도전기공업고등학교", "대상": "3학년", "시험명": "2026 NCS 실전 모의고사 1회", "체계": "(구)직업기초능력", "형태": "기본형", "시험방식": "OMR",
-      "납품부수": "120", "응시인원": "120", "발주일": "2026-11-20", "발송일": "2026-12-01", "응시예정일": "2026-12-20", "응시일": "", "해설": "O", "해설방식": "해설지(PDF/한글)",
-      "학생용보고서": "O", "학교용보고서": "O", "상태": "응시 완료", "견적일": "2026-11-20", "사업자구분": "과세", "공급가액": "1000000", "담당자": "홍길동", "연락처": "010-0000-0000", "메모": "예시 줄 — 지우고 쓰세요" };
-    downloadCsv("납품기록_양식.csv", [CSV_HEAD, CSV_HEAD.map(h => ex[h] || "")]);
-  }
-  function exportList() {
-    const rows = [CSV_HEAD];
-    filtered().forEach(d => {
-      const ex = d.explanation || {}, rp = d.reports || {};
-      rows.push([d.id, d.school, d.target, d.examTitle, d.examType || "", d.framework === "new" ? "직업공통능력" : "(구)직업기초능력", d.edition, d.mode, questionCountOf(d) || "", d.copies, d.applicants,
-        d.orderDate, d.deliveryDate, d.examPlannedDate || "", d.examDate, ex.included ? "O" : "X", (ex.methods || []).join("/"), ex.date, ex.link, rp.student ? "O" : "", rp.school ? "O" : "", reportDueDate(d), rp.sentDate,
-        d.status, (d.quote || {}).date, (d.quote || {}).bizType, (d.quote || {}).supply, (d.quote || {}).vat, totalAmount(d) || "", linesSummary((d.quote || {}).lines), (d.quote || {}).link, d.contactName, d.contactPhone, (d.items || []).map(i => i.no + "-" + i.qid).join(" "), (d.attachments || []).map(f => "[" + f.kind + "] " + f.name).join(" / "), d.memo]);
+  // ---------- 엑셀(xlsx) 내보내기 ----------
+  const XLSX_URL = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+  function loadXlsx() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    return new Promise((res, rej) => {
+      const el = document.createElement("script"); el.src = XLSX_URL;
+      el.onload = () => res(window.XLSX); el.onerror = () => rej(new Error("엑셀 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요."));
+      document.head.appendChild(el);
     });
-    downloadCsv("납품기록_" + today() + ".csv", rows);
+  }
+  function rowOf(d) {
+    const ex = d.explanation || {}, rp = d.reports || {}, q = d.quote || {};
+    const n = (v) => v === "" || v == null ? "" : Number(v);
+    return [d.id, d.school, d.target, d.examTitle, d.examType || "", d.framework === "new" ? "직업공통능력" : "(구)직업기초능력", d.edition, d.mode, questionCountOf(d) || "", n(d.copies), n(d.applicants),
+      d.orderDate, d.deliveryDate, d.examPlannedDate || "", d.examDate, ex.included === false ? "X" : "O", (ex.methods || []).join("/"), ex.date, ex.link, rp.student ? "O" : "", rp.school ? "O" : "", reportDueDate(d), rp.sentDate,
+      d.status, q.date, q.bizType, n(q.supply), n(q.vat), totalAmount(d) || "", linesSummary(q.lines), q.link, d.contactName, d.contactPhone, (d.items || []).map(i => i.no + "-" + i.qid).join(" "), (d.attachments || []).map(f => "[" + f.kind + "] " + f.name).join(" / "), d.memo];
+  }
+  async function downloadXlsx(name, rows) {
+    const X = await loadXlsx();
+    const ws = X.utils.aoa_to_sheet(rows);
+    ws["!cols"] = rows[0].map((h, i) => ({ wch: Math.min(50, Math.max(8, ...rows.map(r => String(r[i] ?? "").length * 1.6 + 2))) }));
+    ws["!autofilter"] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length - 1, c: rows[0].length - 1 } }) };
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "납품기록");
+    X.writeFile(wb, name);
+  }
+  async function exportXlsx(which) {
+    const list = which === "selected" ? sortedAll().filter(d => selected.has(d.id)) : sortedAll();
+    if (!list.length) { alert(which === "selected" ? "목록에서 내보낼 납품 건을 체크해 주세요." : "내보낼 납품 기록이 없어요."); return; }
+    try { await downloadXlsx("납품기록_" + (which === "selected" ? "선택" + list.length + "건_" : "전체_") + today() + ".xlsx", [CSV_HEAD, ...list.map(rowOf)]); }
+    catch (e) { alert(friendlyError(e)); }
+  }
+  async function downloadTemplate() {
+    const ex = { "학교 및 기관": "수도전기공업고등학교", "대상": "3학년", "시험명": "2026 NCS 실전 모의고사 1회", "체계": "(구)직업기초능력", "형태": "기본형", "시험방식": "OMR",
+      "납품부수": 120, "응시인원": 120, "발주일": "2026-11-20", "발송일": "2026-12-01", "응시예정일": "2026-12-20", "응시일": "", "해설": "O", "해설방식": "해설지(PDF/한글)",
+      "학생용보고서": "O", "학교용보고서": "O", "상태": "응시 완료", "견적일": "2026-11-20", "사업자구분": "과세", "공급가액": 1000000, "담당자": "홍길동", "연락처": "010-0000-0000", "메모": "예시 줄 — 지우고 쓰세요" };
+    try { await downloadXlsx("납품기록_양식.xlsx", [CSV_HEAD, CSV_HEAD.map(h => ex[h] ?? "")]); } catch (e) { alert(friendlyError(e)); }
   }
 
   // ---------- 화면 이벤트 ----------
@@ -1182,13 +1220,14 @@ export function initDelivery(ctx) {
     document.querySelectorAll("[data-dvview]").forEach(x => x.classList.toggle("active", x === b));
     renderList();
   }));
-  $("dvExportBtn").addEventListener("click", exportList);
+  $("dvExportAll").addEventListener("click", () => exportXlsx("all"));
+  $("dvExportSel").addEventListener("click", () => exportXlsx("selected"));
   $("dvTemplateBtn").addEventListener("click", downloadTemplate);
   $("dvQuoteImport").addEventListener("change", (e) => { const f = Array.from(e.target.files || []); if (f.length) quoteImport(f); });
   $("dvBulkToggle").addEventListener("click", () => {
     const bar = $("dvBulkBar"); const open = bar.style.display === "none";
     bar.style.display = open ? "" : "none";
-    $("dvBulkToggle").textContent = "일괄 등록 및 CSV 가져오기 " + (open ? "▴" : "▾");
+    $("dvBulkToggle").textContent = "일괄 등록 및 엑셀 가져오기 " + (open ? "▴" : "▾");
   });
   $("dvBulkExamFiles").addEventListener("change", (e) => { const fs_ = Array.from(e.target.files || []); if (fs_.length) bulkExamImport(fs_); });
   $("dvCsvFile").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) csvImport(f); });
