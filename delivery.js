@@ -349,8 +349,11 @@ export function initDelivery(ctx) {
           '<button class="btn small" id="dvAddBtn">추가</button>' +
           '<button class="btn small ghost" id="dvAddSelected">문제 목록에서 선택한 문항 추가</button>' +
           '<button class="btn small ghost" id="dvRenumber">번호 1부터 다시 매기기</button>' +
-          '<button class="btn small primary" id="dvMakeExam">📄 이 구성으로 시험지 만들기(한글)</button>' +
+          '<button class="btn small primary" id="dvMakeExam">이 구성으로 시험지 만들기(한글)</button>' +
         '</div>' +
+        '<div class="dvanalyzebar"><b>시험지 파일로 문항 채우기</b> <span class="dvcount">예전에 납품한 시험지(PDF/DOCX)를 올리면 문제를 나눠서 문제은행 문항과 맞춰 드려요</span>' +
+          '<input type="file" id="dvExamFile" accept=".pdf,.docx"></div>' +
+        '<div id="dvAnalyze"></div>' +
         '<div id="dvItems"></div>' +
         '<div class="dvkey"><b>정답표</b> <span id="dvKey"></span></div>' +
       '</section>' +
@@ -400,6 +403,7 @@ export function initDelivery(ctx) {
     });
     $("dvRenumber").addEventListener("click", () => { editing.items.forEach((it, i) => it.no = i + 1); renderItems(); });
     $("dvMakeExam").addEventListener("click", makeExam);
+    $("dvExamFile").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) analyzeExamFile(f); });
     if ($("dvFileInput")) $("dvFileInput").addEventListener("change", (e) => uploadFiles(Array.from(e.target.files || [])));
   }
 
@@ -526,6 +530,79 @@ export function initDelivery(ctx) {
       if (editingIsNew) d.id = "";
       msg("저장하지 못했어요: " + (e.message || e), true);
     } finally { const b = $("dvSave"); if (b) { b.disabled = false; b.textContent = "저장"; } }
+  }
+
+  // ---------- 시험지 파일 분석 ----------
+  let analysis = null; // {file, rows:[{no,item,q,sim,accept,register}]}
+  async function analyzeExamFile(file) {
+    const box = $("dvAnalyze");
+    box.innerHTML = '<div class="emptyrow" style="padding:14px;">' + esc(file.name) + ' 분석 중… (문항이 많으면 조금 걸려요)</div>';
+    try {
+      const rows = await ctx.analyzeExamFile(file);
+      const th = ctx.simThreshold || 0.7;
+      analysis = { file, rows: rows.map(r => ({ ...r, accept: !!r.q && r.sim >= th, register: !r.q || r.sim < 0.5 })) };
+      renderAnalysis();
+    } catch (e) { console.error(e); box.innerHTML = '<div class="dupBox"><b>분석하지 못했어요.</b> ' + esc(e.message || e) + '</div>'; }
+    const inp = $("dvExamFile"); if (inp) inp.value = "";
+  }
+  function renderAnalysis() {
+    const box = $("dvAnalyze"); if (!box || !analysis) return;
+    const th = ctx.simThreshold || 0.7;
+    const rows = analysis.rows;
+    const nMatch = rows.filter(r => r.accept).length, nReg = rows.filter(r => !r.accept && r.register).length;
+    let html = '<div class="dvanalysis"><div class="dvanalysishead"><b>' + esc(analysis.file.name) + '</b> — ' + rows.length + '문항 인식 · 문제은행과 일치 <b>' + nMatch + '</b> · 새로 등록 <b>' + nReg + '</b> · 제외 <b>' + (rows.length - nMatch - nReg) + '</b></div>' +
+      '<table class="qtable dvitems"><thead><tr><th>번호</th><th>파일에서 인식한 문제</th><th>문제은행 문항</th><th>일치도</th><th>처리</th></tr></thead><tbody>';
+    rows.forEach((r, i) => {
+      const pct = Math.round(r.sim * 100);
+      const cls = r.q && r.sim >= th ? "ok" : (r.q && r.sim >= 0.5 ? "mid" : "none");
+      html += '<tr><td class="datecell">' + esc(r.no) + '</td>' +
+        '<td class="dvstem">' + esc((r.item.stem || "").slice(0, 70)) + '</td>' +
+        '<td class="dvstem">' + (r.q ? '<span class="idcell">' + esc(r.q.id) + '</span> ' + esc((r.q.stem || "").slice(0, 40)) : '<span style="color:var(--muted)">비슷한 문항 없음</span>') + '</td>' +
+        '<td><span class="dvsim ' + cls + '">' + (r.q ? pct + "%" : "-") + '</span></td>' +
+        '<td style="white-space:nowrap;font-size:12px;">' +
+          (r.q ? '<label class="dvcheck"><input type="radio" name="dvA' + i + '" data-ai="' + i + '" data-act="accept"' + (r.accept ? " checked" : "") + '> 이 문항으로</label>' : '') +
+          '<label class="dvcheck"><input type="radio" name="dvA' + i + '" data-ai="' + i + '" data-act="register"' + (!r.accept && r.register ? " checked" : "") + '> 새로 등록</label>' +
+          '<label class="dvcheck"><input type="radio" name="dvA' + i + '" data-ai="' + i + '" data-act="skip"' + (!r.accept && !r.register ? " checked" : "") + '> 제외</label>' +
+        '</td></tr>';
+    });
+    html += '</tbody></table>' +
+      '<div class="dvanalysisfoot">' +
+        (editingIsNew ? '' : '<label class="dvcheck"><input type="checkbox" id="dvAttachExam" checked> 이 파일을 첨부 파일(시험지)로도 보관</label>') +
+        '<div style="flex:1"></div><button class="btn small ghost" id="dvAnalyzeCancel">취소</button>' +
+        '<button class="btn small primary" id="dvAnalyzeApply">문항 구성에 반영</button></div></div>';
+    box.innerHTML = html;
+    box.querySelectorAll("[data-ai]").forEach(el => el.addEventListener("change", () => {
+      const r = analysis.rows[+el.getAttribute("data-ai")]; const act = el.getAttribute("data-act");
+      r.accept = act === "accept"; r.register = act === "register"; renderAnalysis();
+    }));
+    $("dvAnalyzeCancel").addEventListener("click", () => { analysis = null; box.innerHTML = ""; });
+    $("dvAnalyzeApply").addEventListener("click", applyAnalysis);
+  }
+  async function applyAnalysis() {
+    const rows = analysis.rows;
+    const nReg = rows.filter(r => !r.accept && r.register).length;
+    if (editing.items.length && !confirm("지금 문항 구성(" + editing.items.length + "문항)을 파일 분석 결과로 바꿀까요?")) return;
+    if (nReg && !confirm("문제은행에 없는 " + nReg + "문항을 새로 등록할까요? (출처: " + (editing.examTitle || analysis.file.name) + ")")) return;
+    const btn = $("dvAnalyzeApply"); btn.disabled = true;
+    try {
+      const items = []; const used = new Set(); let made = 0;
+      for (const r of rows.slice().sort((a, b) => a.no - b.no)) {
+        let qid = null;
+        if (r.accept && r.q) qid = r.q.id;
+        else if (r.register) {
+          btn.textContent = "새 문항 등록 중… " + (++made) + "/" + nReg;
+          qid = await ctx.registerQuestion(r.item, { source: editing.examTitle || analysis.file.name.replace(/\.[^.]+$/, ""), framework: editing.framework, createdDate: editing.orderDate });
+        }
+        if (qid && !used.has(qid)) { used.add(qid); items.push({ no: r.no, qid }); }
+      }
+      editing.items = items;
+      const attach = $("dvAttachExam") && $("dvAttachExam").checked;
+      const file = analysis.file;
+      analysis = null; $("dvAnalyze").innerHTML = "";
+      renderItems();
+      if (attach) { $("dvFileKind").value = "시험지"; await uploadFiles([file]); }
+      msg("문항 구성에 " + items.length + "문항을 넣었어요" + (made ? " (새로 등록 " + made + "문항)" : "") + ". [저장]을 눌러야 납품 기록과 문항 사용 이력에 반영돼요.");
+    } catch (e) { console.error(e); msg("반영하지 못했어요: " + (e.message || e), true); btn.disabled = false; btn.textContent = "문항 구성에 반영"; }
   }
 
   // ---------- 첨부 파일 ----------
