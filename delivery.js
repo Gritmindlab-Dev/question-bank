@@ -134,6 +134,7 @@ export function initDelivery(ctx) {
     if (unsub) return;
     unsub = fs.onSnapshot(fs.collection(db, DELIVERY_COL), (snap) => {
       deliveries = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+      ctx.onChange && ctx.onChange();
       if (!editing) renderList();
       fillYearFilter();
     }, (err) => {
@@ -185,23 +186,22 @@ export function initDelivery(ctx) {
         (deliveries.length ? "조건에 맞는 납품 기록이 없어요." : "아직 납품 기록이 없어요. [＋ 납품 등록]을 누르거나, 문제 목록에서 문항을 골라 [납품 등록]을 눌러 보세요.") + '</div>';
       return;
     }
-    let html = '<table class="qtable dvtable"><thead><tr><th>납품번호</th><th>학교·기관</th><th>시험명</th><th>구성</th><th>문항</th><th>부수</th><th>응시일</th><th>해설</th><th>견적</th><th>상태</th><th></th></tr></thead><tbody>';
+    const fmt = (v) => v ? esc(v.replace(/-/g, ".")) : '<span style="color:var(--muted)">-</span>';
+    let html = '<table class="qtable dvtable"><thead><tr><th>응시일</th><th>납품일</th><th>학교(기관)</th><th>시험명</th><th>시험 유형</th><th>문항</th><th>부수</th><th>해설</th><th>견적</th><th>상태</th></tr></thead><tbody>';
     list.forEach(d => {
       const ex = d.explanation || {};
-      const rp = d.reports || {};
-      html += '<tr data-dvid="' + esc(d.id) + '">' +
-        '<td class="idcell">' + esc(d.id) + '</td>' +
-        '<td><b>' + esc(d.school || "-") + '</b>' + (d.target ? '<div class="subdom">' + esc(d.target) + '</div>' : '') + '</td>' +
-        '<td>' + esc(d.examTitle || "-") + '</td>' +
-        '<td style="font-size:11.5px;white-space:nowrap;">' + (d.framework === "new" ? "직업공통능력" : "(구)직업기초") + '<div class="subdom">' + esc(d.edition || "") + ' · ' + esc(d.mode || "") + '</div></td>' +
+      const files = (d.attachments || []).length;
+      html += '<tr data-dvid="' + esc(d.id) + '" title="' + esc(d.id) + '">' +
+        '<td class="datecell"><b>' + fmt(d.examDate) + '</b></td>' +
+        '<td class="datecell">' + fmt(d.deliveryDate) + '</td>' +
+        '<td><b>' + esc(d.school || "-") + '</b>' + (d.target ? ' <span class="subdom">' + esc(d.target) + '</span>' : '') + '</td>' +
+        '<td>' + esc(d.examTitle || "-") + (files ? ' <span class="dvkind" title="첨부 파일">📎' + files + '</span>' : '') + '</td>' +
+        '<td style="font-size:11.5px;white-space:nowrap;">' + (d.framework === "new" ? "직업공통" : "(구)직업기초") + ' · ' + esc((d.edition || "").replace("(학교 로고)", "")) + ' · ' + esc(d.mode || "") + '</td>' +
         '<td class="datecell">' + (d.items || []).length + '</td>' +
         '<td class="datecell">' + (d.copies !== "" && d.copies != null ? Number(d.copies).toLocaleString() : "-") + '</td>' +
-        '<td class="datecell">' + esc(d.examDate || "-") + '</td>' +
-        '<td style="font-size:11.5px;">' + (ex.included ? esc((ex.methods || []).join(", ") || "포함") : '<span style="color:var(--muted)">없음</span>') + '</td>' +
-        '<td class="datecell">' + (totalAmount(d) ? won(totalAmount(d)) : '<span style="color:var(--muted)">-</span>') +
-          ((d.quote && /^https?:\/\//.test(d.quote.link || "")) ? ' <a href="' + esc(d.quote.link) + '" target="_blank" rel="noopener" class="dvlink" title="견적서 열기">↗</a>' : '') + '</td>' +
-        '<td>' + statusChip(d.status) + '</td>' +
-        '<td><button class="btn small ghost" data-dvopen="' + esc(d.id) + '">열기</button></td></tr>';
+        '<td style="font-size:11.5px;">' + (ex.included ? esc((ex.methods || []).map(m => m.replace(/\(.*\)/, "")).join(", ") || "포함") : '<span style="color:var(--muted)">없음</span>') + '</td>' +
+        '<td class="datecell">' + (totalAmount(d) ? won(totalAmount(d)) : '<span style="color:var(--muted)">-</span>') + '</td>' +
+        '<td>' + statusChip(d.status) + '</td></tr>';
     });
     html += '</tbody></table>';
     $("deliveryList").innerHTML = html;
@@ -660,6 +660,7 @@ export function initDelivery(ctx) {
 
   return {
     start, stop,
+    count() { return deliveries.length; },
     show() { if (editing) renderEditor(); else renderList(); },
     newFromQuestions(qids) { openEditor(null, qids); },
     isEditing() { return !!editing; },
