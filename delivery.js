@@ -476,7 +476,7 @@ export function initDelivery(ctx) {
         field("응시 예정일", "examPlannedDate", { type: "date" }) +
         field("응시일", "examDate", { type: "date" }) +
         '<div class="formrow"><label>보고서 발송 예정일 <span style="font-weight:400">(응시일 + 영업일 ' + REPORT_BUSINESS_DAYS + '일)</span></label><div class="dvdue" id="dvDue"></div></div>' +
-        '<div class="formrow"><label>보고서 발송일 <label class="dvcheck dvsent" style="margin:0 0 0 8px;"><input type="checkbox" data-k="reports.sent"' + (d.reports.sent ? " checked" : "") + '> 발송 완료</label></label><input type="date" data-k="reports.sentDate" value="' + esc(d.reports.sentDate || "") + '"></div>' +
+        field("보고서 발송일", "reports.sentDate", { type: "date" }) +
       '</div></section>' +
 
       '<section class="dvcard"><h3>해설 및 보고서</h3>' +
@@ -537,12 +537,12 @@ export function initDelivery(ctx) {
           if (m) { editing.timeLimit = timeLimitFor(+m[1]); const tl = document.querySelector('[data-k="timeLimit"]'); if (tl) tl.value = editing.timeLimit; }
         }
         if (k === "examDate" || k === "examPlannedDate") renderDue();
-        if (k === "reports.sent" && el.checked && !editing.reports.sentDate) {
-          editing.reports.sentDate = today();
-          const sd = document.querySelector('[data-k="reports.sentDate"]'); if (sd) sd.value = editing.reports.sentDate;
-          if (STATUSES.indexOf(editing.status) < STATUSES.indexOf("보고서 발송")) { editing.status = "보고서 발송"; const st = document.querySelector('[data-k="status"]'); if (st) st.value = editing.status; }
+        // 보고서 발송일을 넣으면 발송한 것으로 보고 상태도 '보고서 발송'으로
+        if (k === "reports.sentDate") {
+          editing.reports.sent = !!el.value;
+          if (el.value && STATUSES.indexOf(editing.status) < STATUSES.indexOf("보고서 발송")) { editing.status = "보고서 발송"; const st = document.querySelector('[data-k="status"]'); if (st) st.value = editing.status; }
+          renderDue();
         }
-        if (k === "reports.sentDate" && el.value) { editing.reports.sent = true; const c = document.querySelector('[data-k="reports.sent"]'); if (c) c.checked = true; }
         if (el.getAttribute("data-k").startsWith("quote.")) renderQuoteSum();
       });
     });
@@ -608,7 +608,7 @@ export function initDelivery(ctx) {
     const box = $("dvDue"); if (!box) return;
     const due = reportDueDate(editing);
     editing.reports.dueDate = due;
-    const late = due && !editing.reports.sent && due < today();
+    const late = due && !editing.reports.sentDate && due < today();
     box.innerHTML = due ? '<b' + (late ? ' style="color:var(--danger)"' : '') + '>' + esc(due) + '</b>' + (!editing.examDate ? ' <span class="dvcount">(응시 예정일 기준)</span>' : '') + (late ? ' <span class="dvwarn">지남</span>' : '') : '<span style="color:var(--muted)">응시(예정)일을 넣으면 자동으로 계산돼요</span>';
   }
   function renderQuoteSum() {
