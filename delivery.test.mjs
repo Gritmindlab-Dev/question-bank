@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { nextDeliveryId, nextUsageLog, priorUseAtSchool, answerKeyText } from './delivery.js';
+
+test('납품번호는 주문 연도별로 이어서 매긴다', () => {
+  const list = [{ id: 'D2026-001' }, { id: 'D2026-007' }, { id: 'D2025-010' }];
+  assert.equal(nextDeliveryId(list, '2026-03-02'), 'D2026-008');
+  assert.equal(nextDeliveryId(list, '2027-01-05'), 'D2027-001');
+});
+
+test('사용 이력: 이 납품 기록만 바꾸고 다른 이력은 그대로 둔다', () => {
+  const prev = [{ institution: '한신대', when: '2026년 1학기', grade: '' }, { institution: 'A고', deliveryId: 'D2026-001', no: 3 }];
+  const d = { id: 'D2026-001', school: 'A고', examDate: '2026-12-20', target: '3학년', examTitle: '1회' };
+  const next = nextUsageLog(prev, d, { no: 5, qid: 'COM-0001' });
+  assert.equal(next.length, 2);
+  assert.deepEqual(next[0], prev[0]);
+  assert.equal(next[1].no, 5);
+  assert.equal(next[1].when, '2026-12-20');
+  assert.deepEqual(nextUsageLog(prev, d, null), [prev[0]]);
+});
+
+test('같은 학교 기존 출제를 찾되 지금 편집 중인 납품은 제외한다', () => {
+  const q = { usageLog: [{ institution: '수도전기공고', when: '2025-10-01', deliveryId: 'D2025-001' }, { institution: '한신대' }] };
+  assert.equal(priorUseAtSchool(q, '수도전기공고', 'D2026-002').length, 1);
+  assert.equal(priorUseAtSchool(q, '수도전기공고', 'D2025-001').length, 0);
+  assert.equal(priorUseAtSchool(q, 'B고', null).length, 0);
+});
+
+test('정답표 문자열', () => {
+  const qs = { A: { answer: '3' }, B: { answer: '' } };
+  assert.equal(answerKeyText([{ no: 1, qid: 'A' }, { no: 2, qid: 'B' }], id => qs[id]), '1-③  2-?');
+});
+
+test('학교명은 줄임말도 같은 학교로 본다', async () => {
+  const { normSchool } = await import('./delivery.js');
+  assert.equal(normSchool('수도전기 공업고등학교'), normSchool('수도전기공고'));
+  const q = { usageLog: [{ institution: '수도전기공업고등학교', deliveryId: 'D2026-001' }] };
+  assert.equal(priorUseAtSchool(q, '수도전기공고', 'D2026-002').length, 1);
+});

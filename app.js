@@ -1,13 +1,14 @@
 import { SIM_THRESHOLD, questionSimilarity, bestDuplicate } from "./duplicate-check.mjs";
 import { mergePatches, contentDifferences } from "./duplicate-merge.mjs";
 import { firebaseConfig } from "./firebase-config.js";
+import { initDelivery } from "./delivery.js?v=20261210";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc,
-  onSnapshot, getDocsFromServer, runTransaction
+  onSnapshot, getDocsFromServer, runTransaction, deleteDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp(firebaseConfig);
@@ -123,8 +124,10 @@ onAuthStateChanged(auth, (user)=>{
     appRoot.style.display = "block";
     document.getElementById("userEmailTag").textContent = user.email;
     startListening();
+    delivery.start();
   } else {
     if(unsub) { unsub(); unsub = null; }
+    delivery.stop();
     allQuestions = [];
     loginOverlay.style.display = "flex";
     appRoot.style.display = "none";
@@ -726,6 +729,8 @@ function shortInst(name){
 }
 // 시기 줄이기: "2024년 3월" → "24.3", "2025년" → "25"
 function shortWhen(w){
+  const iso = String(w||"").match(/^(\d{4})-(\d{2})-\d{2}$/);
+  if(iso) return iso[1].slice(2)+"."+parseInt(iso[2],10);
   const m = String(w||"").match(/(\d{4})\s*년(?:\s*(\d{1,2})\s*월)?/);
   return m ? m[1].slice(2) + (m[2] ? "."+parseInt(m[2],10) : "") : String(w||"").trim();
 }
@@ -856,26 +861,69 @@ document.getElementById("domainFilter").addEventListener("change", renderTable);
 document.getElementById("searchBox").addEventListener("keydown", (e)=>{ if(e.key==="Enter") renderTable(); });
 
 // ---------- view toggle ----------
+function setMainView(name){
+  // name: "list" | "detail" | "delivery"
+  document.getElementById("listView").style.display = name==="list" ? "block" : "none";
+  document.getElementById("detailView").style.display = name==="detail" ? "block" : "none";
+  document.getElementById("deliveryView").style.display = name==="delivery" ? "block" : "none";
+  document.getElementById("statrow").style.display = name==="delivery" ? "none" : "";
+  document.getElementById("viewListBtn").classList.toggle("active", name==="list");
+  document.getElementById("viewDetailBtn").classList.toggle("active", name==="detail");
+  document.getElementById("viewDeliveryBtn").classList.toggle("active", name==="delivery");
+}
+function leaveDeliveryOk(){
+  return document.getElementById("deliveryView").style.display==="none" || delivery.confirmLeave();
+}
 document.getElementById("viewListBtn").addEventListener("click", async ()=>{
+  if(!leaveDeliveryOk()) return;
   await flushDetailEdits();
-  document.getElementById("listView").style.display="block";
-  document.getElementById("detailView").style.display="none";
-  document.getElementById("viewListBtn").classList.add("active");
-  document.getElementById("viewDetailBtn").classList.remove("active");
+  setMainView("list");
+  renderTable();
+});
+document.getElementById("viewDeliveryBtn").addEventListener("click", async ()=>{
+  await flushDetailEdits();
+  setMainView("delivery");
+  delivery.show();
+});
+document.getElementById("bulkDeliveryBtn").addEventListener("click", ()=>{
+  const ids = selectedInListOrder();
+  if(!ids.length) return;
+  setMainView("delivery");
+  delivery.newFromQuestions(ids);
 });
 document.getElementById("viewDetailBtn").addEventListener("click", ()=>{
+  if(!leaveDeliveryOk()) return;
   currentList = getFiltered();
   if(currentList.length===0){ alert("표시할 문제가 없습니다."); return; }
   detailIdx = 0;
   showDetailView();
 });
 function showDetailView(){
-  document.getElementById("listView").style.display="none";
-  document.getElementById("detailView").style.display="block";
-  document.getElementById("viewListBtn").classList.remove("active");
-  document.getElementById("viewDetailBtn").classList.add("active");
+  setMainView("detail");
   renderDetail();
 }
+// 체크한 문항을 지금 목록에 보이는 순서대로 (목록에 안 보이는 선택 문항은 뒤에)
+function selectedInListOrder(){
+  const visible = getFiltered().map(q=>q.id).filter(id=>selectedIds.has(id));
+  const rest = Array.from(selectedIds).filter(id=>!visible.includes(id)).sort();
+  return [...visible, ...rest];
+}
+
+// ---------- 납품 관리 ----------
+const delivery = initDelivery({
+  db,
+  fs: { collection, doc, setDoc, updateDoc, onSnapshot, deleteDoc },
+  getQuestions: ()=>allQuestions,
+  getSelectedOrdered: selectedInListOrder,
+  domainColor: (d)=>newDomainColor(d),
+  openQuestion: (id)=>{
+    if(!delivery.confirmLeave()) return;
+    document.getElementById("searchBox").value = "";
+    document.getElementById("domainFilter").value = "";
+    openDetailFor(id);
+  },
+  onShow: ()=>{}
+});
 function openDetailFor(id){
   currentList = getFiltered();
   const i = currentList.findIndex(q=>q.id===id);

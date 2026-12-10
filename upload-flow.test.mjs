@@ -16,6 +16,7 @@ function harness(){
   const state={rows:[],writes:[],failRead:false,failWriteAt:0};
   const context=vm.createContext({...duplicate, ...merging, console, window:{}, setTimeout(fn){fn();}, alert(){},confirm:()=>true,crypto:{randomUUID:()=> 'test-token'},
     firebaseConfig:{},initializeApp:()=>({}),getAuth:()=>({}),getFirestore:()=>({}),onAuthStateChanged(){},
+    initDelivery:()=>({start(){},stop(){},show(){},newFromQuestions(){},confirmLeave:()=>true}),deleteDoc:async()=>{},updateDoc:async()=>{},onSnapshot:()=>()=>{},
     collection:()=>({}),doc:(_db,_col,id)=>id,
     getDocsFromServer:async()=>{if(state.failRead) throw Error('offline'); return {docs:state.rows.map(q=>({id:q.id,data:()=>{const {id,...data}=q; return data;}}))};},
     setDoc:async(id,data)=>{if(state.failWriteAt && state.writes.length+1===state.failWriteAt) throw Error('write failed'); state.writes.push(data);state.rows.push(data);},
