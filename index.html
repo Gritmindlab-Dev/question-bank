@@ -82,6 +82,13 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .dvwarn.soft{color:#B45309;background:#FEF3E2;}
 .dvkey{font-size:12px;margin-top:10px;line-height:1.8;word-break:keep-all;}
 .dvkey span{font-family:var(--mono);}
+.dvquotesum{font-size:13px;padding:9px 0;}
+.dvquotesum b{font-family:var(--mono);}
+.dvlink{text-decoration:none;font-weight:700;}
+.dvupload{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;}
+.dvupload select{width:auto !important;}
+.dvupload input[type=file]{width:auto !important;}
+.dvkind{font-size:11px;font-weight:700;color:#2f4b8a;background:#e8eefb;border-radius:6px;padding:2px 7px;white-space:nowrap;}
 .dvschool{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px;}
 .dvschoolhead{display:flex;gap:12px;align-items:baseline;margin-bottom:6px;}
 .dvschoolhead span{font-size:12px;color:var(--muted);}
@@ -251,6 +258,7 @@ table.dataTable td{color:#333B4D;}
         <input type="text" id="dvSearch" placeholder="학교, 시험명, 납품번호, 담당자 검색...">
         <select id="dvYear"><option value="">연도 전체</option></select>
         <select id="dvStatus"></select>
+        <select id="dvSort"><option value="examAsc">응시일 빠른 순</option><option value="examDesc">응시일 최근 순</option><option value="order">발주일 최근 순</option></select>
         <div class="viewToggle dvviews" style="margin:0;">
           <button class="active" data-dvview="list" type="button">납품 건별</button>
           <button data-dvview="school" type="button">학교별</button>
@@ -628,6 +636,6 @@ table.dataTable td{color:#333B4D;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="./app.js?v=20261210-delivery"></script>
+<script type="module" src="./app.js?v=20261210-quote"></script>
 </body>
 </html>
