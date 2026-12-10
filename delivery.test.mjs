@@ -91,3 +91,15 @@ test('견적서 PDF 글 읽기 (군산기계공고 견적서 형식)', async () 
   const { linesSummary } = await import('./delivery.js');
   assert.equal(linesSummary(q.lines), '모의고사 14,000원/부 · 보고서(학생용) 5,000원/명');
 });
+
+test('보고서 발송 예정일 = 응시일 + 영업일 14일 (주말 제외), 시험 시간 = 문항 수 + 10', async () => {
+  const { addBusinessDays, timeLimitFor, parseQuoteText } = await import('./delivery.js');
+  assert.equal(addBusinessDays('2026-12-18', 14), '2027-01-07'); // 금요일 응시 → 14영업일 뒤 목요일
+  assert.equal(addBusinessDays('2026-11-04', 14), '2026-11-24');
+  assert.equal(addBusinessDays('', 14), '');
+  assert.equal(timeLimitFor(50), 60);
+  const q = parseQuoteText('모의고사NCS모의고사기본50제NCS 피듈형 기본형18부14,000)252,000)\n보고서NCS보고서학생용1p 학생용 보고서18명5,000)90,000)\n소계342,000)\n부가세34,200)\n총계376,200)');
+  assert.equal(q.questionCount, 50);
+  assert.equal(q.studentReport, true);
+  assert.equal(q.schoolReport, false);
+});
