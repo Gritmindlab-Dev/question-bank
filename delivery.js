@@ -34,7 +34,7 @@ export function blankDelivery() {
     explanation: { included: true, methods: ["해설지(PDF/한글)"], date: "", link: "", note: "" },
     reports: { student: false, school: false, sentDate: "" },
     files: { examLink: "", answerLink: "", etcLink: "" },
-    quote: { link: "", date: "", bizType: "과세", supply: "", vat: "", total: "" },
+    quote: { link: "", date: "", bizType: "과세", supply: "", vat: "", total: "", lines: [] },
     attachments: [],
     amount: "", status: "접수", memo: ""
   };
@@ -135,7 +135,25 @@ export function parseQuoteText(text) {
   q.bizType = q.vat ? "과세" : "면세";
   const cm = t.split("\n").map(l => l.match(/모의고사.*?(\d+)\s*부(?![가-힣])/)).find(Boolean) || t.match(/(\d+)\s*부(?![가-힣])/);
   q.copies = cm ? Number(cm[1]) : "";
+  // 견적 항목: "…항목… 18 부 14,000) 252,000)" → {name, qty, unit, unitPrice, amount}
+  q.lines = t.split("\n").map(l => {
+    const m = l.match(/^(.*?)(\d[\d,]*)\s*(부|명|개|회|식|권|건|시간|과목|세트|부수)\s*[\\₩]?\s*([\d,]+)\)?\s*[\\₩]?\s*([\d,]+)\)?\s*$/);
+    if (!m) return null;
+    const qty = num(m[2]), unitPrice = num(m[4]), amount = num(m[5]);
+    if (!qty || !unitPrice || qty * unitPrice !== amount) return null;
+    return { name: m[1].replace(/\s+/g, " ").trim(), qty, unit: m[3], unitPrice, amount };
+  }).filter(Boolean);
   return q;
+}
+// 견적 항목 짧은 이름: "모의고사NCS모의고사기본50제…" → "모의고사", "보고서NCS보고서학생용…" → "보고서(학생용)"
+export function shortLineName(name) {
+  const n = String(name || "");
+  const base = (n.match(/^(모의고사|보고서|해설|강의|특강|풀이|교재|OMR|CBT)/) || [])[1] || n.slice(0, 12);
+  const extra = (n.match(/(학생용|학교용|교사용|기본형|맞춤형)/) || [])[1];
+  return extra && base !== "모의고사" ? base + "(" + extra + ")" : base;
+}
+export function linesSummary(lines) {
+  return (lines || []).map(l => shortLineName(l.name) + " " + (Number(l.unitPrice) || 0).toLocaleString() + "원/" + l.unit).join(" · ");
 }
 
 export function answerKeyText(items, getQ) {
@@ -147,7 +165,7 @@ export function answerKeyText(items, getQ) {
   }).join("  ");
 }
 
-export const CSV_HEAD = ["납품번호", "학교·기관", "대상", "시험명", "체계", "형태", "시험방식", "문항수", "납품부수", "응시인원", "발주일", "납품일", "응시일", "해설", "해설방식", "해설제공일", "해설링크", "학생용보고서", "학교용보고서", "보고서발송일", "상태", "견적일", "사업자구분", "공급가액", "부가세", "합계", "견적서링크", "담당자", "연락처", "문항구성(번호-ID)", "첨부파일", "메모"];
+export const CSV_HEAD = ["납품번호", "학교·기관", "대상", "시험명", "체계", "형태", "시험방식", "문항수", "납품부수", "응시인원", "발주일", "납품일", "응시일", "해설", "해설방식", "해설제공일", "해설링크", "학생용보고서", "학교용보고서", "보고서발송일", "상태", "견적일", "사업자구분", "공급가액", "부가세", "합계", "견적단가", "견적서링크", "담당자", "연락처", "문항구성(번호-ID)", "첨부파일", "메모"];
 
 // CSV 한 줄씩 나누기 (따옴표·줄바꿈 포함 칸 처리, 맨 앞 BOM 제거)
 export function parseCsv(text) {
@@ -297,7 +315,8 @@ export function initDelivery(ctx) {
         '<td class="datecell">' + (d.items || []).length + '</td>' +
         '<td class="datecell">' + (d.copies !== "" && d.copies != null ? Number(d.copies).toLocaleString() : "-") + '</td>' +
         '<td style="font-size:11.5px;">' + (ex.included ? esc((ex.methods || []).map(m => m.replace(/\(.*\)/, "")).join(", ") || "포함") : '<span style="color:var(--muted)">없음</span>') + '</td>' +
-        '<td class="datecell">' + (totalAmount(d) ? won(totalAmount(d)) : '<span style="color:var(--muted)">-</span>') + '</td>' +
+        '<td class="datecell">' + (totalAmount(d) ? won(totalAmount(d)) : '<span style="color:var(--muted)">-</span>') +
+          (((d.quote || {}).lines || []).length ? '<div class="subdom">' + esc(linesSummary(d.quote.lines)) + '</div>' : '') + '</td>' +
         '<td>' + statusChip(d.status) + '</td></tr>';
     });
     html += '</tbody></table>';
@@ -392,6 +411,20 @@ export function initDelivery(ctx) {
       '<button class="btn primary" id="dvSave">저장</button></div>' +
 
       '<div class="dvgrid">' +
+      '<section class="dvcard dvquote"><h3>견적 <span class="dvcount">견적서 PDF를 올리면 학교·금액·단가·부수가 자동으로 채워져요</span></h3>' +
+        '<div class="dvupload dvwide"><b style="font-size:12.5px;">견적서 파일 올리기</b><input type="file" id="dvQuoteFile" multiple><div id="dvQuoteFiles"></div></div>' +
+        '<div class="formgrid2">' +
+          field("견적일", "quote.date", { type: "date" }) +
+          field("사업자 구분", "quote.bizType", { type: "select", options: [["과세", "과세 (부가세 10%)"], ["면세", "면세"]] }) +
+          field("공급가액 (원)", "quote.supply", { type: "number" }) +
+          '<div class="formrow"><label>부가세 / 합계</label><div class="dvquotesum" id="dvQuoteSum"></div></div>' +
+        '</div>' +
+        field("견적서 링크 (선택 — 파일은 아래 첨부 파일에 올려도 돼요)", "quote.link", { placeholder: "https://" }) +
+        '<div id="dvQuoteLines"></div>' +
+        '<div id="dvPrevPrice"></div>' +
+        '<div id="dvQuoteOpen"></div>' +
+      '</section>' +
+
       '<section class="dvcard"><h3>학교·기관</h3>' +
         field("학교·기관명", "school", { placeholder: "예: 수도전기공업고등학교", list: "dvSchoolList" }) +
         '<datalist id="dvSchoolList">' + schoolNames().map(n => '<option value="' + esc(n) + '">').join("") + '</datalist>' +
@@ -419,19 +452,6 @@ export function initDelivery(ctx) {
         field("응시일", "examDate", { type: "date" }) +
       '</div></section>' +
 
-      '<section class="dvcard"><h3>견적</h3>' +
-        '<div class="formgrid2">' +
-          field("견적일", "quote.date", { type: "date" }) +
-          field("사업자 구분", "quote.bizType", { type: "select", options: [["과세", "과세 (부가세 10%)"], ["면세", "면세"]] }) +
-          field("공급가액 (원)", "quote.supply", { type: "number" }) +
-          '<div class="formrow"><label>부가세 / 합계</label><div class="dvquotesum" id="dvQuoteSum"></div></div>' +
-        '</div>' +
-        field("견적서 링크 (선택 — 파일은 아래 첨부 파일에 올려도 돼요)", "quote.link", { placeholder: "https://" }) +
-        '<div id="dvQuoteOpen"></div>' +
-        '<div class="dvupload" style="margin-top:8px;"><b style="font-size:12.5px;">견적서 파일 올리기</b><input type="file" id="dvQuoteFile" multiple></div>' +
-        '<div id="dvQuoteFiles"></div>' +
-      '</section>' +
-
       '<section class="dvcard"><h3>해설·보고서</h3>' +
         field("해설 제공", "explanation.included", { type: "checkbox" }) +
         '<div class="dvmethods">' + methodsHtml + '</div>' +
@@ -442,7 +462,7 @@ export function initDelivery(ctx) {
       '</section>' +
       '</div>' +
 
-      '<section class="dvcard"><h3>문항 구성 <span class="dvcount">' + d.items.length + '문항</span></h3>' +
+      '<section class="dvcard"><h3>문항 구성 <span class="dvcount" id="dvItemCount">' + d.items.length + '문항</span></h3>' +
         '<div class="dvadd">' +
           '<input type="text" id="dvAddIds" placeholder="문항 ID 입력 (여러 개는 띄어쓰기·쉼표로: COM-0001 COM-0002)">' +
           '<button class="btn small" id="dvAddBtn">추가</button>' +
@@ -506,9 +526,12 @@ export function initDelivery(ctx) {
     if ($("dvFileInput")) $("dvFileInput").addEventListener("change", (e) => uploadFiles(Array.from(e.target.files || [])));
     $("dvQuoteFile").addEventListener("change", async (e) => {
       const files = Array.from(e.target.files || []);
-      await uploadFiles(files, "견적서");
       const pdf = files.find(f => /\.pdf$/i.test(f.name));
-      if (pdf && ctx.extractPdfText) await fillQuoteFromPdf(pdf);
+      // 견적서를 먼저 읽어 학교·금액 등을 채운 뒤 저장·첨부
+      const filled = pdf ? await applyQuoteFile(editing, pdf) : null;
+      if (filled) renderEditor();
+      await uploadFiles(files, "견적서");
+      if (filled) msg("견적서를 읽어 채웠어요: " + filled);
     });
   }
 
@@ -519,7 +542,28 @@ export function initDelivery(ctx) {
     return [...new Set(names)].sort((a, b) => a.localeCompare(b));
   }
 
+  // 같은 학교의 지난 견적 단가 (다음 견적 참고용)
+  function prevPricesFor(d) {
+    const key = normSchool(d.school);
+    const others = deliveries.filter(x => x.id !== d.id && x.quote && (x.quote.lines || []).length)
+      .sort((a, b) => (b.quote.date || b.orderDate || "").localeCompare(a.quote.date || a.orderDate || ""));
+    const same = key ? others.filter(x => normSchool(x.school) === key) : [];
+    return { same: same.slice(0, 3), recent: others.slice(0, 3) };
+  }
+  function renderQuoteLines() {
+    const box = $("dvQuoteLines"); if (!box) return;
+    const lines = (editing.quote && editing.quote.lines) || [];
+    box.innerHTML = lines.length ? '<table class="qtable dvitems dvqlines"><thead><tr><th>견적 항목</th><th>수량</th><th>단가</th><th>금액</th></tr></thead><tbody>' +
+      lines.map(l => '<tr><td title="' + esc(l.name) + '">' + esc(shortLineName(l.name)) + ' <span class="subdom">' + esc(l.name.slice(0, 40)) + '</span></td><td class="datecell">' + l.qty + l.unit + '</td><td class="datecell"><b>' + won(l.unitPrice) + '</b></td><td class="datecell">' + won(l.amount) + '</td></tr>').join("") +
+      '</tbody></table>' : '';
+    const pb = $("dvPrevPrice"); if (!pb) return;
+    const { same, recent } = prevPricesFor(editing);
+    const list = same.length ? same : recent;
+    pb.innerHTML = list.length ? '<div class="dvprev"><b>' + (same.length ? "이 학교 지난 견적" : "최근 다른 견적") + '</b>' +
+      list.map(x => '<div>' + esc(x.quote.date || x.orderDate || "") + ' · ' + esc(x.school) + ' · ' + esc(linesSummary(x.quote.lines)) + ' · 합계 ' + won(totalAmount(x)) + '</div>').join("") + '</div>' : '';
+  }
   function renderQuoteSum() {
+    renderQuoteLines();
     const box = $("dvQuoteSum"); if (!box) return;
     editing.quote = calcQuote(editing.quote);
     const q = editing.quote;
@@ -561,7 +605,7 @@ export function initDelivery(ctx) {
   function renderItems() {
     const box = $("dvItems"); if (!box) return;
     const d = editing;
-    document.querySelector(".dvcount") && (document.querySelector(".dvcount").textContent = d.items.length + "문항");
+    if ($("dvItemCount")) $("dvItemCount").textContent = d.items.length + "문항";
     if (!d.items.length) { box.innerHTML = '<div class="emptyrow">아직 문항이 없어요.</div>'; $("dvKey").textContent = ""; return; }
     let html = '<table class="qtable dvitems"><thead><tr><th style="width:56px;">번호</th><th>문항 ID</th><th>영역</th><th>문제</th><th>정답</th><th>확인</th><th></th></tr></thead><tbody>';
     d.items.forEach((it, idx) => {
@@ -721,7 +765,24 @@ export function initDelivery(ctx) {
     } catch (e) { console.error(e); msg("반영하지 못했어요: " + friendlyError(e), true); btn.disabled = false; btn.textContent = "문항 구성에 반영"; }
   }
 
-  // 견적서 PDF를 읽어 견적 칸 채우기 (비어 있는 학교·시험명·부수도 채움)
+  // 견적서 PDF를 읽어 납품 기록(d)에 채우기. 채운 내용 설명을 돌려줌 (못 읽으면 null)
+  async function applyQuoteFile(d, file) {
+    let q;
+    try { q = parseQuoteText(await ctx.extractPdfText(file)); } catch (e) { console.error(e); return null; }
+    if (q.supply === "" && !q.date && !q.school) return null;
+    d.quote = calcQuote({ ...d.quote, date: q.date || d.quote.date, bizType: q.bizType, supply: q.supply !== "" ? q.supply : d.quote.supply, lines: q.lines.length ? q.lines : (d.quote.lines || []) });
+    if (q.school) d.school = q.school;
+    if (!d.examTitle && q.title) d.examTitle = q.title;
+    if (q.copies) d.copies = q.copies;
+    if (q.date && (!d.orderDate || d.orderDate === today())) d.orderDate = q.date;
+    const parts = [q.school || d.school, "견적일 " + (q.date || "-"), q.bizType, "공급가액 " + won(d.quote.supply), "부가세 " + won(d.quote.vat), "합계 " + won(d.quote.total)];
+    if (q.copies) parts.push(q.copies + "부");
+    if (q.lines.length) parts.push("단가 " + linesSummary(q.lines));
+    if (q.total !== "" && q.total !== d.quote.total) parts.push("(견적서 총계 " + won(q.total) + "와 계산이 달라요. 확인해 주세요)");
+    return parts.join(" · ");
+  }
+
+  // (예전 방식) 견적서 PDF를 읽어 견적 칸 채우기
   async function fillQuoteFromPdf(file) {
     try {
       const q = parseQuoteText(await ctx.extractPdfText(file));
@@ -855,6 +916,36 @@ export function initDelivery(ctx) {
     } catch (e) { msg("삭제하지 못했어요: " + friendlyError(e), true); }
   }
 
+  // ---------- 견적서로 납품 등록 (견적서 여러 개도 한 번에) ----------
+  async function quoteImport(files) {
+    const box = $("dvBulkPanel");
+    const log = [];
+    const draw = (head) => { box.innerHTML = '<div class="dvanalysis"><b>' + esc(head) + '</b><div class="dvbulklog">' + log.map(esc).join("<br>") + '</div></div>'; };
+    draw("견적서 " + files.length + "개 읽는 중…");
+    let last = null, ok = 0;
+    for (const file of files) {
+      try {
+        const d = blankDelivery();
+        const filled = /\.pdf$/i.test(file.name) ? await applyQuoteFile(d, file) : null;
+        if (!d.school) d.school = file.name.replace(/\.[^.]+$/, "");
+        d.status = "접수";
+        d.id = nextDeliveryId(deliveries, d.orderDate);
+        await persistDelivery(d, null);
+        try {
+          const att = await storeFile(d.id, file, "견적서");
+          d.attachments = [att];
+          await fs.updateDoc(fs.doc(db, DELIVERY_COL, d.id), { attachments: d.attachments });
+        } catch (e) { log.push("  ⚠ 견적서 첨부 실패: " + friendlyError(e)); }
+        log.push("✓ " + d.id + " — " + (filled || (file.name + " (내용을 읽지 못해 파일만 첨부했어요)")));
+        last = d.id; ok++;
+      } catch (e) { console.error(e); log.push("✕ " + file.name + ": " + friendlyError(e)); }
+      draw("견적서로 납품 등록 — " + ok + "/" + files.length);
+    }
+    const inp = $("dvQuoteImport"); if (inp) inp.value = "";
+    if (files.length === 1 && last) { box.innerHTML = ""; openEditor(last); msg("견적서로 납품 기록을 만들었어요. " + (log[0] || "").replace(/^✓ /, "") + " — 이어서 시험지 파일을 올리면 문항까지 채워져요."); }
+    else renderListKeepPanel();
+  }
+
   // ---------- 시험지 여러 개 한 번에 등록 ----------
   async function bulkExamImport(files) {
     const box = $("dvBulkPanel");
@@ -957,7 +1048,7 @@ export function initDelivery(ctx) {
       const ex = d.explanation || {}, rp = d.reports || {};
       rows.push([d.id, d.school, d.target, d.examTitle, d.framework === "new" ? "직업공통능력" : "(구)직업기초능력", d.edition, d.mode, (d.items || []).length, d.copies, d.applicants,
         d.orderDate, d.deliveryDate, d.examDate, ex.included ? "O" : "X", (ex.methods || []).join("/"), ex.date, ex.link, rp.student ? "O" : "", rp.school ? "O" : "", rp.sentDate,
-        d.status, (d.quote || {}).date, (d.quote || {}).bizType, (d.quote || {}).supply, (d.quote || {}).vat, totalAmount(d) || "", (d.quote || {}).link, d.contactName, d.contactPhone, (d.items || []).map(i => i.no + "-" + i.qid).join(" "), (d.attachments || []).map(f => "[" + f.kind + "] " + f.name).join(" / "), d.memo]);
+        d.status, (d.quote || {}).date, (d.quote || {}).bizType, (d.quote || {}).supply, (d.quote || {}).vat, totalAmount(d) || "", linesSummary((d.quote || {}).lines), (d.quote || {}).link, d.contactName, d.contactPhone, (d.items || []).map(i => i.no + "-" + i.qid).join(" "), (d.attachments || []).map(f => "[" + f.kind + "] " + f.name).join(" / "), d.memo]);
     });
     downloadCsv("납품기록_" + today() + ".csv", rows);
   }
@@ -971,6 +1062,7 @@ export function initDelivery(ctx) {
   }));
   $("dvExportBtn").addEventListener("click", exportList);
   $("dvTemplateBtn").addEventListener("click", downloadTemplate);
+  $("dvQuoteImport").addEventListener("change", (e) => { const f = Array.from(e.target.files || []); if (f.length) quoteImport(f); });
   $("dvBulkToggle").addEventListener("click", () => {
     const bar = $("dvBulkBar"); const open = bar.style.display === "none";
     bar.style.display = open ? "" : "none";
