@@ -56,6 +56,35 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .areacell .subdom{font-size:10.5px;color:var(--muted);margin-top:3px;white-space:nowrap;}
 .datecell{font-family:var(--mono);font-size:11.5px;white-space:nowrap;}
 .datefallback{color:#B4BBC8;}
+.dvtabbtn{margin-left:10px;}
+.dvsummary{font-size:12.5px;color:var(--muted);margin:2px 0 10px;}
+.dvsummary b{color:var(--ink);font-family:var(--mono);}
+.dvtable tbody tr{cursor:pointer;}
+.dvtable tbody tr:hover{background:#F6F8FC;}
+.dvstatus{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;white-space:nowrap;}
+.dvhead{display:flex;align-items:center;gap:10px;margin-bottom:14px;}
+.dvhead h2{font-size:16px;margin:0;}
+.dvgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;}
+@media(max-width:900px){.dvgrid{grid-template-columns:1fr;}}
+.dvcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px;}
+.dvgrid .dvcard{margin-bottom:0;}
+.dvcard h3{font-size:13.5px;margin:0 0 12px;}
+.dvcard input,.dvcard select,.dvcard textarea{width:100%;}
+.dvcount{font-size:11.5px;font-weight:500;color:var(--muted);margin-left:6px;}
+.dvcheck{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;margin:2px 14px 8px 0;cursor:pointer;}
+.dvcheck input{width:auto !important;}
+.dvmethods{margin:0 0 6px;}
+.dvadd{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
+.dvadd input{flex:1;min-width:260px;width:auto;}
+.dvno{width:52px !important;padding:4px 6px;}
+.dvstem{font-size:12px;max-width:420px;}
+.dvwarn{font-size:11px;font-weight:700;color:var(--danger);background:var(--danger-bg);border-radius:6px;padding:2px 7px;white-space:nowrap;}
+.dvwarn.soft{color:#B45309;background:#FEF3E2;}
+.dvkey{font-size:12px;margin-top:10px;line-height:1.8;word-break:keep-all;}
+.dvkey span{font-family:var(--mono);}
+.dvschool{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px;}
+.dvschoolhead{display:flex;gap:12px;align-items:baseline;margin-bottom:6px;}
+.dvschoolhead span{font-size:12px;color:var(--muted);}
 .domchip.none{color:var(--muted);background:transparent;border:1px dashed var(--line);}
 
 .viewToggle{display:flex;gap:6px;margin-bottom:14px;}
@@ -213,6 +242,27 @@ table.dataTable td{color:#333B4D;}
   <div class="viewToggle">
     <button class="active" id="viewListBtn">목록 관리</button>
     <button id="viewDetailBtn">상세보기</button>
+    <button id="viewDeliveryBtn" class="dvtabbtn">📦 납품 관리</button>
+  </div>
+
+  <div id="deliveryView" style="display:none;">
+    <div id="deliveryListWrap">
+      <div class="toolbar">
+        <input type="text" id="dvSearch" placeholder="학교, 시험명, 납품번호, 담당자 검색...">
+        <select id="dvYear"><option value="">연도 전체</option></select>
+        <select id="dvStatus"></select>
+        <div class="viewToggle dvviews" style="margin:0;">
+          <button class="active" data-dvview="list" type="button">납품 건별</button>
+          <button data-dvview="school" type="button">학교별</button>
+        </div>
+        <div style="flex:1"></div>
+        <button class="btn ghost small" id="dvExportBtn">엑셀(CSV) 내보내기</button>
+        <button class="btn primary small" id="dvNewBtn">＋ 납품 등록</button>
+      </div>
+      <div class="dvsummary" id="dvSummary"></div>
+      <div id="deliveryList"></div>
+    </div>
+    <div id="deliveryEditor" style="display:none;"></div>
   </div>
 
   <div id="listView">
@@ -234,6 +284,7 @@ table.dataTable td{color:#333B4D;}
       <button class="btn small primary" id="bulkEditBtn">일괄 편집</button>
       <button class="btn small danger" id="bulkDeleteBtn">일괄 삭제</button>
       <button class="btn small" id="bulkHwpxBtn">HWPX 내보내기</button>
+      <button class="btn small" id="bulkDeliveryBtn">📦 이 문항으로 납품 등록</button>
       <button class="btn small ghost" id="bulkClearBtn">선택 해제</button>
     </div>
     <table class="qtable">
@@ -577,6 +628,6 @@ table.dataTable td{color:#333B4D;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="./app.js?v=20261111-usage-3"></script>
+<script type="module" src="./app.js?v=20261210-delivery"></script>
 </body>
 </html>
