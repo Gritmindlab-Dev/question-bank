@@ -12,6 +12,10 @@ service cloud.firestore {
     match /deliveries/{deliveryId} {
       allow read, write: if request.auth != null;
     }
+    // 납품 첨부 파일 조각
+    match /deliveries/{deliveryId}/files/{fileId} {
+      allow read, write: if request.auth != null;
+    }
 
     // 그 외 컬렉션은 기본적으로 모두 차단
     match /{document=**} {

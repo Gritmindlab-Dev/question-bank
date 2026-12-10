@@ -1,7 +1,7 @@
 import { SIM_THRESHOLD, questionSimilarity, bestDuplicate } from "./duplicate-check.mjs";
 import { mergePatches, contentDifferences } from "./duplicate-merge.mjs";
 import { firebaseConfig } from "./firebase-config.js";
-import { initDelivery } from "./delivery.js?v=20261210";
+import { initDelivery } from "./delivery.js?v=20261210-quote";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
@@ -912,10 +912,11 @@ function selectedInListOrder(){
 // ---------- 납품 관리 ----------
 const delivery = initDelivery({
   db,
-  fs: { collection, doc, setDoc, updateDoc, onSnapshot, deleteDoc },
+  fs: { collection, doc, setDoc, updateDoc, onSnapshot, deleteDoc, getDoc },
   getQuestions: ()=>allQuestions,
   getSelectedOrdered: selectedInListOrder,
   domainColor: (d)=>newDomainColor(d),
+  openHwpx: openHwpxFor,
   openQuestion: (id)=>{
     if(!delivery.confirmLeave()) return;
     document.getElementById("searchBox").value = "";
@@ -1396,7 +1397,20 @@ document.getElementById("detailEditToggle").addEventListener("click", async ()=>
 // ---------- HWPX(한글) 내보내기 ----------
 const overlayHwpx = document.getElementById("overlayHwpx");
 const closeHwpx = ()=>overlayHwpx.classList.remove("open");
+// 납품 관리에서 열 때: 그 납품의 문항 구성(번호 순)을 그대로 씀
+let hwpxPresetList = null;
+function openHwpxFor(list, defaults){
+  hwpxPresetList = list;
+  document.getElementById("hwpxCount").textContent = list.length;
+  document.getElementById("hwpxStatus").textContent = "";
+  document.getElementById("hwpx_order").closest(".formrow").style.display = "none";
+  const d = defaults || {};
+  ["hwpx_title","hwpx_sub","hwpx_big","hwpx_time"].forEach(id=>{ if(d[id]!=null && d[id]!=="") document.getElementById(id).value = d[id]; });
+  overlayHwpx.classList.add("open");
+}
 document.getElementById("bulkHwpxBtn").addEventListener("click", ()=>{
+  hwpxPresetList = null;
+  document.getElementById("hwpx_order").closest(".formrow").style.display = "";
   document.getElementById("hwpxCount").textContent = selectedIds.size;
   document.getElementById("hwpxStatus").textContent = "";
   overlayHwpx.classList.add("open");
@@ -1407,10 +1421,12 @@ document.getElementById("closeXHwpx").addEventListener("click", closeHwpx);
 overlayHwpx.addEventListener("click", e=>{ if(e.target===overlayHwpx) closeHwpx(); });
 document.getElementById("runHwpx").addEventListener("click", async ()=>{
   const btn = document.getElementById("runHwpx"), status = document.getElementById("hwpxStatus");
-  if(!selectedIds.size){ status.textContent = "선택된 문항이 없어요."; return; }
+  if(!hwpxPresetList && !selectedIds.size){ status.textContent = "선택된 문항이 없어요."; return; }
   const order = document.getElementById("hwpx_order").value;
   let list;
-  if(order === "list"){
+  if(hwpxPresetList){
+    list = hwpxPresetList;
+  } else if(order === "list"){
     const visible = getFiltered().map(q=>q.id);
     const rest = Array.from(selectedIds).filter(id=>!visible.includes(id));
     list = [...visible.filter(id=>selectedIds.has(id)), ...rest].map(id=>allQuestions.find(q=>q.id===id)).filter(Boolean);

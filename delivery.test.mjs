@@ -37,3 +37,21 @@ test('학교명은 줄임말도 같은 학교로 본다', async () => {
   const q = { usageLog: [{ institution: '수도전기공업고등학교', deliveryId: 'D2026-001' }] };
   assert.equal(priorUseAtSchool(q, '수도전기공고', 'D2026-002').length, 1);
 });
+
+test('견적: 과세는 부가세 10%, 면세는 0', async () => {
+  const { calcQuote, totalAmount } = await import('./delivery.js');
+  assert.deepEqual([calcQuote({ supply: '1000000', bizType: '과세' }).vat, calcQuote({ supply: 1000000, bizType: '과세' }).total], [100000, 1100000]);
+  assert.equal(calcQuote({ supply: 500000, bizType: '면세' }).total, 500000);
+  assert.equal(calcQuote({ supply: '', bizType: '과세' }).total, '');
+  assert.equal(totalAmount({ amount: 300000 }), 300000);
+  assert.equal(totalAmount({ quote: { total: 1100000 }, amount: 5 }), 1100000);
+});
+
+test('첨부 파일 나누기: 이어 붙이면 원래대로', async () => {
+  const { splitChunks } = await import('./delivery.js');
+  const s = 'x'.repeat(2500);
+  const parts = splitChunks(s, 1000);
+  assert.equal(parts.length, 3);
+  assert.equal(parts.join(''), s);
+  assert.deepEqual(splitChunks(''), ['']);
+});
