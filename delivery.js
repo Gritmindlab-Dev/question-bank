@@ -118,6 +118,26 @@ export function totalAmount(d) {
 }
 const won = (n) => (Number(n) || 0).toLocaleString() + "원";
 
+// 견적서 PDF 글에서 학교·견적일·부수·금액 찾기
+export function parseQuoteText(text) {
+  const t = String(text || "").replace(/[ \t]+/g, " ");
+  const num = (v) => v ? Number(String(v).replace(/[^\d]/g, "")) : "";
+  const pick = (re) => { const m = t.match(re); return m ? m[1].trim() : ""; };
+  const q = {};
+  q.school = pick(/발주자\s*(.+?)\s*(?:등록번호|\n|$)/);
+  q.title = pick(/견적명\s*(.+?)\s*(?:공급자|\n|$)/);
+  const dm = t.match(/견적일\s*(\d{4})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})/);
+  q.date = dm ? dm[1] + "-" + dm[2].padStart(2, "0") + "-" + dm[3].padStart(2, "0") : "";
+  q.supply = num(pick(/(?:소\s*계|공급가액)\s*[\\₩]?\s*([\d,]+)/));
+  q.vat = num(pick(/부\s*가\s*세\s*[\\₩]?\s*([\d,]+)/));
+  q.total = num(pick(/(?:총\s*계|합\s*계|견적금액)\s*[\\₩]?\s*([\d,]+)/));
+  if (q.supply === "" && q.total !== "") q.supply = q.vat ? q.total - q.vat : q.total;
+  q.bizType = q.vat ? "과세" : "면세";
+  const cm = t.split("\n").map(l => l.match(/모의고사.*?(\d+)\s*부(?![가-힣])/)).find(Boolean) || t.match(/(\d+)\s*부(?![가-힣])/);
+  q.copies = cm ? Number(cm[1]) : "";
+  return q;
+}
+
 export function answerKeyText(items, getQ) {
   const marks = ["①", "②", "③", "④", "⑤"];
   return items.map(it => {
@@ -453,6 +473,7 @@ export function initDelivery(ctx) {
     renderItems();
     renderQuoteSum();
     renderFiles();
+    if (analysis) renderAnalysis();
     const root = $("deliveryEditor");
     root.querySelectorAll("[data-k]").forEach(el => {
       el.addEventListener(el.type === "checkbox" ? "change" : "input", () => {
@@ -483,7 +504,12 @@ export function initDelivery(ctx) {
     $("dvMakeExam").addEventListener("click", makeExam);
     $("dvExamFile").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) analyzeExamFile(f); });
     if ($("dvFileInput")) $("dvFileInput").addEventListener("change", (e) => uploadFiles(Array.from(e.target.files || [])));
-    $("dvQuoteFile").addEventListener("change", (e) => uploadFiles(Array.from(e.target.files || []), "견적서"));
+    $("dvQuoteFile").addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      await uploadFiles(files, "견적서");
+      const pdf = files.find(f => /\.pdf$/i.test(f.name));
+      if (pdf && ctx.extractPdfText) await fillQuoteFromPdf(pdf);
+    });
   }
 
   // 예전에 쓴 학교명 (납품 기록 + 문항 사용 이력) — 같은 학교를 같은 이름으로 적도록 자동완성
@@ -626,9 +652,10 @@ export function initDelivery(ctx) {
     const box = $("dvAnalyze");
     box.innerHTML = '<div class="emptyrow" style="padding:14px;">' + esc(file.name) + ' 분석 중… (문항이 많으면 조금 걸려요)</div>';
     try {
-      const rows = await ctx.analyzeExamFile(file);
+      const rows = await ctx.analyzeExamFile(file, (t) => { box.innerHTML = '<div class="emptyrow" style="padding:14px;">' + esc(file.name) + ' — ' + esc(t) + '<br><span class="dvcount">그림으로 된 PDF라 글자를 하나씩 읽고 있어요. 쪽수가 많으면 몇 분 걸려요. 창을 닫지 말아 주세요.</span></div>'; });
       const th = ctx.simThreshold || 0.7;
-      analysis = { file, rows: rows.map(r => ({ ...r, accept: !!r.q && r.sim >= th, register: !r.q || r.sim < 0.5 })) };
+      // 글자 인식 결과는 오타가 있을 수 있어 '새로 등록'을 기본으로 고르지 않음
+      analysis = { file, ocr: rows.some(r => r.ocr), rows: rows.map(r => ({ ...r, accept: !!r.q && r.sim >= th, register: !r.ocr && (!r.q || r.sim < 0.5) })) };
       renderAnalysis();
     } catch (e) { console.error(e); box.innerHTML = '<div class="dupBox"><b>분석하지 못했어요.</b> ' + esc(e.message || e) + '</div>'; }
     const inp = $("dvExamFile"); if (inp) inp.value = "";
@@ -638,7 +665,8 @@ export function initDelivery(ctx) {
     const th = ctx.simThreshold || 0.7;
     const rows = analysis.rows;
     const nMatch = rows.filter(r => r.accept).length, nReg = rows.filter(r => !r.accept && r.register).length;
-    let html = '<div class="dvanalysis"><div class="dvanalysishead"><b>' + esc(analysis.file.name) + '</b> — ' + rows.length + '문항 인식 · 문제은행과 일치 <b>' + nMatch + '</b> · 새로 등록 <b>' + nReg + '</b> · 제외 <b>' + (rows.length - nMatch - nReg) + '</b></div>' +
+    let html = '<div class="dvanalysis">' + (analysis.ocr ? '<div class="dvocrnote">그림으로 된 PDF라 <b>글자 인식(OCR)</b>으로 읽었어요. 오타가 있을 수 있어서, 문제은행에 없는 문항은 기본으로 "제외"해 두었어요. 일치도 50~70%는 직접 확인해 주세요.</div>' : '') +
+      '<div class="dvanalysishead"><b>' + esc(analysis.file.name) + '</b> — ' + rows.length + '문항 인식 · 문제은행과 일치 <b>' + nMatch + '</b> · 새로 등록 <b>' + nReg + '</b> · 제외 <b>' + (rows.length - nMatch - nReg) + '</b></div>' +
       '<table class="qtable dvitems"><thead><tr><th>번호</th><th>파일에서 인식한 문제</th><th>문제은행 문항</th><th>일치도</th><th>처리</th></tr></thead><tbody>';
     rows.forEach((r, i) => {
       const pct = Math.round(r.sim * 100);
@@ -691,6 +719,23 @@ export function initDelivery(ctx) {
       if (attach) await uploadFiles([file], "시험지");
       msg("문항 구성에 " + items.length + "문항을 넣었어요" + (made ? " (새로 등록 " + made + "문항)" : "") + ". [저장]을 눌러야 납품 기록과 문항 사용 이력에 반영돼요.");
     } catch (e) { console.error(e); msg("반영하지 못했어요: " + friendlyError(e), true); btn.disabled = false; btn.textContent = "문항 구성에 반영"; }
+  }
+
+  // 견적서 PDF를 읽어 견적 칸 채우기 (비어 있는 학교·시험명·부수도 채움)
+  async function fillQuoteFromPdf(file) {
+    try {
+      const q = parseQuoteText(await ctx.extractPdfText(file));
+      if (q.supply === "" && !q.date) { msg("견적서는 첨부했어요. 다만 금액을 읽지 못해서 견적 칸은 직접 입력해 주세요.", true); return; }
+      const d = editing;
+      d.quote = calcQuote({ ...d.quote, date: q.date || d.quote.date, bizType: q.bizType, supply: q.supply !== "" ? q.supply : d.quote.supply });
+      if ((!d.school || d.school.startsWith("저장 테스트")) && q.school) d.school = q.school;
+      if (!d.examTitle && q.title) d.examTitle = q.title;
+      if ((d.copies === "" || d.copies == null) && q.copies) d.copies = q.copies;
+      const filled = ["견적일 " + (q.date || "-"), q.bizType, "공급가액 " + won(q.supply), "부가세 " + won(q.vat), "합계 " + won(d.quote.total)];
+      if (q.total !== "" && q.total !== d.quote.total) filled.push("(견적서 총계 " + won(q.total) + "와 계산이 달라요. 확인해 주세요)");
+      await save();
+      msg("견적서를 읽어 채웠어요: " + filled.join(" · ") + (q.copies ? " · " + q.copies + "부" : ""));
+    } catch (e) { console.error(e); msg("견적서는 첨부했지만 내용을 읽지 못했어요: " + friendlyError(e), true); }
   }
 
   // ---------- 첨부 파일 ----------
@@ -804,7 +849,9 @@ export function initDelivery(ctx) {
       }
       for (const f of (before.attachments || [])) await deleteFileChunks(d.id, f);
       await fs.deleteDoc(fs.doc(db, DELIVERY_COL, d.id));
+      deliveries = deliveries.filter(x => x.id !== d.id);
       closeEditor();
+      ctx.onChange && ctx.onChange();
     } catch (e) { msg("삭제하지 못했어요: " + friendlyError(e), true); }
   }
 
@@ -813,13 +860,16 @@ export function initDelivery(ctx) {
     const box = $("dvBulkPanel");
     const regNew = $("dvBulkRegister") ? $("dvBulkRegister").checked : false;
     const th = ctx.simThreshold || 0.7;
-    const log = []; const line = (t) => { log.push(t); box.innerHTML = '<div class="dvanalysis"><b>시험지 일괄 등록</b><div class="dvbulklog">' + log.map(esc).join("<br>") + '</div></div>'; };
+    const log = []; let prog = "";
+    const draw = () => { box.innerHTML = '<div class="dvanalysis"><b>시험지 일괄 등록</b> <span class="dvcount">' + esc(prog) + '</span><div class="dvbulklog">' + log.map(esc).join("<br>") + '</div></div>'; };
+    const line = (t) => { log.push(t); draw(); };
     line(files.length + "개 파일을 처리할게요. 창을 닫지 말아 주세요.");
     let ok = 0;
     for (const file of files) {
       try {
         line("· " + file.name + " 분석 중…");
-        const rows = await ctx.analyzeExamFile(file);
+        const rows = await ctx.analyzeExamFile(file, (t) => { prog = file.name + " · " + t; draw(); });
+        prog = ""; draw();
         const meta = await ctx.fileMeta(file);
         const d = blankDelivery();
         d.id = nextDeliveryId(deliveries, meta.date || today());
@@ -833,7 +883,7 @@ export function initDelivery(ctx) {
         for (const r of rows.slice().sort((a, b) => a.no - b.no)) {
           let qid = null;
           if (r.q && r.sim >= th) { qid = r.q.id; matched++; }
-          else if (regNew) { qid = await ctx.registerQuestion(r.item, { source: d.examTitle, framework: d.framework, createdDate: d.orderDate }); made++; }
+          else if (regNew && !r.ocr) { qid = await ctx.registerQuestion(r.item, { source: d.examTitle, framework: d.framework, createdDate: d.orderDate }); made++; }
           else skipped++;
           if (qid && !used.has(qid)) { used.add(qid); d.items.push({ no: r.no, qid }); }
         }

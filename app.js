@@ -1,7 +1,8 @@
 import { SIM_THRESHOLD, questionSimilarity, bestDuplicate } from "./duplicate-check.mjs";
 import { mergePatches, contentDifferences } from "./duplicate-merge.mjs";
 import { firebaseConfig } from "./firebase-config.js";
-import { initDelivery } from "./delivery.js?v=20261210-tidy";
+import { splitOcrExam } from "./ocr-split.mjs?v=20261210";
+import { initDelivery } from "./delivery.js?v=20261210-ocr";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
@@ -924,6 +925,49 @@ function selectedInListOrder(){
   return [...visible, ...rest];
 }
 
+// ---------- 글자 인식(OCR): 그림으로만 된 PDF(인쇄로 만든 PDF·스캔본)용 ----------
+const TESS = {
+  script: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js",
+  workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+  corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1",
+  langPath: "https://cdn.jsdelivr.net/npm/@tesseract.js-data/kor/4.0.0_best_int"
+};
+function loadScriptOnce(src){
+  return new Promise((res, rej)=>{
+    if([...document.scripts].some(s=>s.src===src)) return res();
+    const el = document.createElement("script"); el.src = src; el.onload = res;
+    el.onerror = ()=>rej(new Error("글자 인식 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요."));
+    document.head.appendChild(el);
+  });
+}
+async function ocrPdfText(file, onProgress){
+  await loadScriptOnce(TESS.script);
+  const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const n = pdf.numPages;
+  onProgress && onProgress("글자 인식 도구 준비 중…");
+  const scheduler = window.Tesseract.createScheduler();
+  const workers = await Promise.all([0,1].map(async ()=>{
+    const w = await window.Tesseract.createWorker("kor", 1, { workerPath: TESS.workerPath, corePath: TESS.corePath, langPath: TESS.langPath });
+    await w.setParameters({ tessedit_pageseg_mode: "6" });
+    scheduler.addWorker(w); return w;
+  }));
+  try{
+    let done = 0;
+    const texts = await Promise.all(Array.from({length:n}, async (_, i)=>{
+      const page = await pdf.getPage(i+1);
+      const vp = page.getViewport({ scale: 2.5 });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+      const { data } = await scheduler.addJob("recognize", canvas);
+      canvas.width = canvas.height = 0;
+      onProgress && onProgress("글자 인식 중… " + (++done) + " / " + n + "쪽");
+      return data.text;
+    }));
+    return texts.join("\n");
+  } finally { await scheduler.terminate(); }
+}
+
 // ---------- 납품 관리 ----------
 const delivery = initDelivery({
   db,
@@ -940,24 +984,32 @@ const delivery = initDelivery({
   },
   onShow: ()=>{},
   // 시험지 파일(PDF/DOCX) → 문항 나누기 → 문제은행과 대조
-  analyzeExamFile: async (file)=>{
+  analyzeExamFile: async (file, onProgress)=>{
     const name = file.name.toLowerCase();
-    let text = "";
+    let text = "", ocr = false;
     if(name.endsWith(".pdf")){
       if(!window.pdfjsLib) throw new Error("PDF 처리 라이브러리를 불러오지 못했어요. 새로고침 후 다시 해 주세요.");
       text = await extractPdfText(file);
+      if(text.replace(/\s/g,"").length < 50){
+        // 그림으로만 된 PDF → 글자 인식
+        ocr = true;
+        text = await ocrPdfText(file, onProgress);
+      }
     } else if(name.endsWith(".docx")){
       if(!window.mammoth) throw new Error("DOCX 처리 라이브러리를 불러오지 못했어요.");
       text = await extractDocxText(file);
-    } else throw new Error("PDF 또는 DOCX 파일만 분석할 수 있어요. 한글 파일은 PDF로 저장해서 올려 주세요.");
-    if(text.replace(/\s/g,"").length < 50) throw new Error("이 파일에서 글자를 읽을 수 없어요. 스캔했거나 그림으로 저장된 PDF일 수 있어요. 한글 원본을 'PDF로 저장(인쇄 아님)'으로 다시 만들어 올려 주세요.");
-    const items = parseExamText(text, "의사소통능력", "", "미정", "");
-    if(!items.length) throw new Error("글자는 읽었지만 문항 번호(1. 2. …)를 찾지 못했어요. 이 파일을 Claude 채팅에 올려 주시면 형식에 맞게 고쳐 드릴게요.");
+    } else throw new Error("PDF 또는 DOCX 파일만 분석할 수 있어요. 한글(hwp) 파일은 한글에서 'PDF로 저장'해서 올려 주세요.");
+    let items = ocr ? splitOcrExam(text) : parseExamText(text, "의사소통능력", "", "미정", "");
+    if(!ocr && items.length < 3){ const alt = splitOcrExam(text); if(alt.length > items.length) items = alt; }
+    if(!items.length) throw new Error(ocr ? "글자 인식은 했지만 문항 번호를 찾지 못했어요. 파일을 Claude 채팅에 올려 주시면 고쳐 드릴게요."
+      : "글자는 읽었지만 문항 번호(1. 2. …)를 찾지 못했어요. 이 파일을 Claude 채팅에 올려 주시면 형식에 맞게 고쳐 드릴게요.");
     return items.map((item, i)=>{
-      const best = bestDuplicate(item, allQuestions);
-      return { no: item.examQuestionNumber || (i+1), item, q: best.q, sim: best.sim };
+      // 글자 인식 결과는 보기 기호가 깨지기 쉬워서 발문·지문만으로 비교
+      const best = bestDuplicate(ocr ? { ...item, choices: [] } : item, allQuestions);
+      return { no: item.examQuestionNumber || (i+1), item, q: best.q, sim: best.sim, ocr };
     });
   },
+  extractPdfText: (file)=>extractPdfText(file),
   registerQuestion: async (item, {source, framework, createdDate})=>{
     const isNewFw = framework === "new";
     const area = item.domain || "";
