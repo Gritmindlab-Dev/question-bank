@@ -459,6 +459,7 @@ export function initDelivery(ctx) {
         field("대상 (학년, 과정)", "target", { placeholder: "예: 3학년 전기과" }) +
         '<div class="formgrid2">' + field("담당자", "contactName") + field("연락처", "contactPhone") + '</div>' +
         field("이메일", "contactEmail") +
+        '<div class="dvcontactbar"><button type="button" class="btn small ghost" id="dvLoadContact">담당자 불러오기</button><span class="dvcount" id="dvContactNote"></span></div>' +
       '</section>' +
 
       '<section class="dvcard"><h3>모의고사</h3>' +
@@ -536,7 +537,14 @@ export function initDelivery(ctx) {
         let o = editing; keys.slice(0, -1).forEach(k => { o[k] = o[k] || {}; o = o[k]; });
         o[keys[keys.length - 1]] = el.type === "checkbox" ? el.checked : el.value;
         const k = el.getAttribute("data-k");
-        if (k === "school") renderItems();
+        if (k === "school") {
+          renderItems();
+          const note = fillContact(editing, false);
+          if (note) {
+            ["contactName", "contactPhone", "contactEmail", "target"].forEach(f => { const x = document.querySelector('[data-k="' + f + '"]'); if (x) x.value = editing[f] || ""; });
+            $("dvContactNote").textContent = note;
+          }
+        }
         if (k === "questionCount") {
           editing.timeLimit = timeLimitFor(+el.value);
           const tl = document.querySelector('[data-k="timeLimit"]'); if (tl) tl.value = editing.timeLimit;
@@ -572,6 +580,14 @@ export function initDelivery(ctx) {
     });
     $("dvRenumber").addEventListener("click", () => { editing.items.forEach((it, i) => it.no = i + 1); renderItems(); });
     $("dvMakeExam").addEventListener("click", makeExam);
+    $("dvLoadContact").addEventListener("click", () => {
+      const has = editing.contactName || editing.contactPhone || editing.contactEmail;
+      if (!lastContactFor(editing.school, editing.id)) { $("dvContactNote").textContent = editing.school ? "이 학교로 저장된 담당자가 아직 없어요. 한 번 입력해서 저장하면 다음부터 불러올 수 있어요." : "학교 및 기관명을 먼저 넣어 주세요."; return; }
+      if (has && !confirm("지금 입력된 담당자를 지난 담당자 정보로 바꿀까요?")) return;
+      const note = fillContact(editing, true);
+      ["contactName", "contactPhone", "contactEmail", "target"].forEach(f => { const x = document.querySelector('[data-k="' + f + '"]'); if (x) x.value = editing[f] || ""; });
+      $("dvContactNote").textContent = note;
+    });
     $("dvExplainMethod").addEventListener("change", (e) => { editing.explanation.methods = [e.target.value]; editing.explanation.included = true; });
     $("dvReportType").addEventListener("change", (e) => {
       const v = e.target.value;
@@ -589,6 +605,25 @@ export function initDelivery(ctx) {
       await uploadFiles(files, "견적서");
       if (filled) msg("견적서를 읽어 채웠어요: " + filled);
     });
+  }
+
+  // 같은 학교의 가장 최근 담당자 (담당자·연락처·이메일·대상)
+  function lastContactFor(school, exceptId) {
+    const key = normSchool(school);
+    if (!key) return null;
+    const hit = deliveries.filter(x => x.id !== exceptId && normSchool(x.school) === key && (x.contactName || x.contactPhone || x.contactEmail))
+      .sort((a, b) => (b.orderDate || "").localeCompare(a.orderDate || "") || (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+    return hit ? { contactName: hit.contactName || "", contactPhone: hit.contactPhone || "", contactEmail: hit.contactEmail || "", target: hit.target || "", from: hit.id } : null;
+  }
+  // 담당자 칸이 비어 있으면 지난 담당자로 채움 (force면 덮어씀). 채웠으면 설명 문구를 돌려줌
+  function fillContact(d, force) {
+    const c = lastContactFor(d.school, d.id);
+    if (!c) return "";
+    const empty = !d.contactName && !d.contactPhone && !d.contactEmail;
+    if (!force && !empty) return "";
+    d.contactName = c.contactName; d.contactPhone = c.contactPhone; d.contactEmail = c.contactEmail;
+    if (!d.target && c.target) d.target = c.target;
+    return "지난 납품(" + c.from + ")의 담당자를 불러왔어요: " + [c.contactName, c.contactPhone, c.contactEmail].filter(Boolean).join(", ");
   }
 
   // 예전에 쓴 학교명 (납품 기록 + 문항 사용 이력) — 같은 학교를 같은 이름으로 적도록 자동완성
@@ -847,6 +882,7 @@ export function initDelivery(ctx) {
     if (q.supply === "" && !q.date && !q.school) return null;
     d.quote = calcQuote({ ...d.quote, date: q.date || d.quote.date, bizType: q.bizType, supply: q.supply !== "" ? q.supply : d.quote.supply, lines: q.lines.length ? q.lines : (d.quote.lines || []) });
     if (q.school) d.school = q.school;
+    const cnote = fillContact(d, false);
     if (!d.examTitle && q.title) d.examTitle = q.title;
     // 규칙: 응시 인원 = 납품 부수, 시험 시간 = 문항 수(○○제) + 10분
     if (q.copies) { d.copies = q.copies; d.applicants = q.copies; }
@@ -860,6 +896,7 @@ export function initDelivery(ctx) {
     if (q.questionCount) parts.push("문항 수 " + q.questionCount + ", 시험 시간 " + d.timeLimit + "분");
     if (q.studentReport || q.schoolReport) parts.push([q.studentReport ? "학생용" : "", q.schoolReport ? "학교용" : ""].filter(Boolean).join(", ") + " 보고서 체크");
     if (q.lines.length) parts.push("단가 " + linesSummary(q.lines));
+    if (cnote) parts.push("담당자 " + (d.contactName || d.contactPhone));
     if (q.total !== "" && q.total !== d.quote.total) parts.push("(견적서 총계 " + won(q.total) + "와 계산이 달라요. 확인해 주세요)");
     return parts.join(", ");
   }
