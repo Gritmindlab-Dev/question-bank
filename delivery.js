@@ -28,7 +28,7 @@ const today = () => ymd(new Date());
 export function blankDelivery() {
   return {
     id: "", school: "", target: "", contactName: "", contactPhone: "", contactEmail: "",
-    examTitle: "", framework: "old", edition: "기본형", mode: "OMR", copies: "", applicants: "",
+    examTitle: "", framework: "old", edition: "기본형", mode: "OMR", copies: "", applicants: "", questionCount: "",
     orderDate: today(), deliveryDate: "", examPlannedDate: "", examDate: "", timeLimit: "",
     items: [],
     explanation: { included: true, methods: ["해설지(PDF/한글)"], date: "", link: "", note: "" },
@@ -165,6 +165,8 @@ export const REPORT_BUSINESS_DAYS = 14;
 export function reportDueDate(d) { return addBusinessDays(examDay(d), REPORT_BUSINESS_DAYS); }
 // 시험 시간 = 문항 수 + 10분
 export function timeLimitFor(count) { return count ? Number(count) + 10 : ""; }
+// 문항 수: 직접 넣은 값, 없으면 문항 구성 개수
+export function questionCountOf(d) { return Number(d && d.questionCount) || ((d && d.items) || []).length || 0; }
 
 // 견적 항목 짧은 이름: "모의고사NCS모의고사기본50제…" → "모의고사", "보고서NCS보고서학생용…" → "보고서(학생용)"
 export function shortLineName(name) {
@@ -230,6 +232,7 @@ export function csvRecordToDelivery(rec, before) {
   set("시험방식", v => d.mode = /OMR/i.test(v) && /CBT/i.test(v) ? "OMR+CBT" : (/CBT/i.test(v) ? "CBT" : "OMR"));
   set("납품부수", v => d.copies = Number(v.replace(/[^\d.]/g, "")) || "");
   set("응시인원", v => d.applicants = Number(v.replace(/[^\d.]/g, "")) || "");
+  set("문항수", v => d.questionCount = Number(v.replace(/[^\d.]/g, "")) || "");
   set("발주일", v => d.orderDate = normDate(v) || d.orderDate);
   set("납품일", v => d.deliveryDate = normDate(v));
   set("응시일", v => d.examDate = normDate(v));
@@ -336,7 +339,7 @@ export function initDelivery(ctx) {
         '<td><b>' + esc(d.school || "-") + '</b>' + (d.target ? ' <span class="subdom">' + esc(d.target) + '</span>' : '') + '</td>' +
         '<td>' + esc(d.examTitle || "-") + (files ? ' <span class="dvkind" title="첨부 파일">📎' + files + '</span>' : '') + '</td>' +
         '<td style="font-size:11.5px;white-space:nowrap;">' + (d.framework === "new" ? "직업공통" : "(구)직업기초") + ', ' + esc((d.edition || "").replace("(학교 로고)", "")) + ', ' + esc(d.mode || "") + '</td>' +
-        '<td class="datecell">' + (d.items || []).length + '</td>' +
+        '<td class="datecell">' + (questionCountOf(d) || "-") + '</td>' +
         '<td class="datecell">' + (d.copies !== "" && d.copies != null ? Number(d.copies).toLocaleString() : "-") + '</td>' +
         '<td style="font-size:11.5px;">' + (ex.included ? esc((ex.methods || []).map(m => m.replace(/\(.*\)/, "")).join(", ") || "포함") : '<span style="color:var(--muted)">없음</span>') + '</td>' +
         '<td class="datecell">' + (totalAmount(d) ? won(totalAmount(d)) : '<span style="color:var(--muted)">-</span>') +
@@ -373,7 +376,7 @@ export function initDelivery(ctx) {
         '<span>납품 ' + ds.length + '건, ' + copies.toLocaleString() + '부, 출제 문항 ' + qset.size + '개, ' + won(ds.reduce((n, d) => n + totalAmount(d), 0)) + '</span></div>' +
         '<table class="qtable dvtable"><tbody>' + ds.map(d =>
           '<tr data-dvid="' + esc(d.id) + '"><td class="idcell">' + esc(d.id) + '</td><td>' + esc(d.examTitle || "-") + (d.target ? ' <span class="subdom">' + esc(d.target) + '</span>' : '') + '</td>' +
-          '<td class="datecell">응시 ' + esc(d.examDate || (d.examPlannedDate ? d.examPlannedDate + "(예정)" : "-")) + '</td><td class="datecell">' + (Number(d.copies) || 0).toLocaleString() + '부</td><td class="datecell">' + (d.items || []).length + '문항</td>' +
+          '<td class="datecell">응시 ' + esc(d.examDate || (d.examPlannedDate ? d.examPlannedDate + "(예정)" : "-")) + '</td><td class="datecell">' + (Number(d.copies) || 0).toLocaleString() + '부</td><td class="datecell">' + questionCountOf(d) + '문항</td>' +
           '<td>' + statusChip(d.status) + '</td></tr>').join("") + '</tbody></table></div>';
     });
     html += '</div>';
@@ -466,6 +469,7 @@ export function initDelivery(ctx) {
           field("시험 방식", "mode", { type: "select", options: ["OMR", "CBT", "OMR+CBT"] }) +
           field("납품 부수", "copies", { type: "number" }) +
           field("응시 인원", "applicants", { type: "number" }) +
+          field("문항 수", "questionCount", { type: "number" }) +
           field("시험 시간(분)", "timeLimit", { type: "number" }) +
           '<div class="formrow"><label>해설</label><select id="dvExplainMethod">' + EXPLAIN_METHODS.map(m => '<option' + (m === curMethod ? " selected" : "") + '>' + esc(m) + '</option>').join("") + '</select></div>' +
           '<div class="formrow"><label>보고서</label><select id="dvReportType">' +
@@ -533,13 +537,17 @@ export function initDelivery(ctx) {
         o[keys[keys.length - 1]] = el.type === "checkbox" ? el.checked : el.value;
         const k = el.getAttribute("data-k");
         if (k === "school") renderItems();
+        if (k === "questionCount") {
+          editing.timeLimit = timeLimitFor(+el.value);
+          const tl = document.querySelector('[data-k="timeLimit"]'); if (tl) tl.value = editing.timeLimit;
+        }
         if (k === "copies") {
           editing.applicants = el.value;
           const ap = document.querySelector('[data-k="applicants"]'); if (ap) ap.value = el.value;
         }
         if (k === "examTitle") {
           const m = el.value.match(/(\d+)\s*제/);
-          if (m) { editing.timeLimit = timeLimitFor(+m[1]); const tl = document.querySelector('[data-k="timeLimit"]'); if (tl) tl.value = editing.timeLimit; }
+          if (m) { setQuestionCount(+m[1]); }
         }
         if (k === "examDate" || k === "examPlannedDate") renderDue();
         // 보고서 발송일을 넣으면 발송한 것으로 보고 상태도 '보고서 발송'으로
@@ -609,6 +617,11 @@ export function initDelivery(ctx) {
     const list = same.length ? same : recent;
     pb.innerHTML = list.length ? '<div class="dvprev"><b>' + (same.length ? "이 학교 지난 견적" : "최근 다른 견적") + '</b>' +
       list.map(x => '<div>' + esc(x.quote.date || x.orderDate || "") + ', ' + esc(x.school) + ', ' + esc(linesSummary(x.quote.lines)) + ', 합계 ' + won(totalAmount(x)) + '</div>').join("") + '</div>' : '';
+  }
+  function setQuestionCount(n) {
+    editing.questionCount = n; editing.timeLimit = timeLimitFor(n);
+    const qc = document.querySelector('[data-k="questionCount"]'); if (qc) qc.value = n;
+    const tl = document.querySelector('[data-k="timeLimit"]'); if (tl) tl.value = editing.timeLimit;
   }
   function renderDue() {
     const box = $("dvDue"); if (!box) return;
@@ -731,7 +744,7 @@ export function initDelivery(ctx) {
     if (!(d.explanation.methods || []).length) d.explanation.methods = [EXPLAIN_METHODS[0]];
     d.amount = d.quote.total === "" ? (d.amount ?? "") : d.quote.total;
     const num = (v) => v === "" || v == null ? "" : Number(v);
-    const docData = JSON.parse(JSON.stringify({ ...d, copies: num(d.copies), applicants: num(d.applicants), amount: num(d.amount),
+    const docData = JSON.parse(JSON.stringify({ ...d, copies: num(d.copies), applicants: num(d.applicants), questionCount: num(d.questionCount), amount: num(d.amount),
       updatedAt: now, createdAt: before ? (before.createdAt || now) : now }));
     await fs.setDoc(fs.doc(db, DELIVERY_COL, d.id), docData);
     if (!deliveries.find(x => x.id === d.id)) deliveries.push({ ...docData });
@@ -816,7 +829,8 @@ export function initDelivery(ctx) {
         if (qid && !used.has(qid)) { used.add(qid); items.push({ no: r.no, qid }); }
       }
       editing.items = items;
-      if (editing.timeLimit === "" || editing.timeLimit == null) editing.timeLimit = timeLimitFor(items.length);
+      if (editing.questionCount === "" || editing.questionCount == null) editing.questionCount = items.length;
+      if (editing.timeLimit === "" || editing.timeLimit == null) editing.timeLimit = timeLimitFor(editing.questionCount);
       const attach = $("dvAttachExam") && $("dvAttachExam").checked;
       const file = analysis.file;
       analysis = null; $("dvAnalyze").innerHTML = "";
@@ -836,14 +850,14 @@ export function initDelivery(ctx) {
     if (!d.examTitle && q.title) d.examTitle = q.title;
     // 규칙: 응시 인원 = 납품 부수, 시험 시간 = 문항 수(○○제) + 10분
     if (q.copies) { d.copies = q.copies; d.applicants = q.copies; }
-    if (q.questionCount) d.timeLimit = timeLimitFor(q.questionCount);
+    if (q.questionCount) { d.questionCount = q.questionCount; d.timeLimit = timeLimitFor(q.questionCount); }
     d.reports = { ...blankDelivery().reports, ...(d.reports || {}) };
     if (q.studentReport) d.reports.student = true;
     if (q.schoolReport) d.reports.school = true;
     if (q.date && (!d.orderDate || d.orderDate === today())) d.orderDate = q.date;
     const parts = [q.school || d.school, "견적일 " + (q.date || "-"), q.bizType, "공급가액 " + won(d.quote.supply), "부가세 " + won(d.quote.vat), "합계 " + won(d.quote.total)];
     if (q.copies) parts.push(q.copies + "부(응시 인원 " + d.applicants + "명)");
-    if (q.questionCount) parts.push(q.questionCount + "제 → 시험 " + d.timeLimit + "분");
+    if (q.questionCount) parts.push("문항 수 " + q.questionCount + ", 시험 시간 " + d.timeLimit + "분");
     if (q.studentReport || q.schoolReport) parts.push([q.studentReport ? "학생용" : "", q.schoolReport ? "학교용" : ""].filter(Boolean).join(", ") + " 보고서 체크");
     if (q.lines.length) parts.push("단가 " + linesSummary(q.lines));
     if (q.total !== "" && q.total !== d.quote.total) parts.push("(견적서 총계 " + won(q.total) + "와 계산이 달라요. 확인해 주세요)");
@@ -1117,7 +1131,7 @@ export function initDelivery(ctx) {
     const rows = [CSV_HEAD];
     filtered().forEach(d => {
       const ex = d.explanation || {}, rp = d.reports || {};
-      rows.push([d.id, d.school, d.target, d.examTitle, d.framework === "new" ? "직업공통능력" : "(구)직업기초능력", d.edition, d.mode, (d.items || []).length, d.copies, d.applicants,
+      rows.push([d.id, d.school, d.target, d.examTitle, d.framework === "new" ? "직업공통능력" : "(구)직업기초능력", d.edition, d.mode, questionCountOf(d) || "", d.copies, d.applicants,
         d.orderDate, d.deliveryDate, d.examPlannedDate || "", d.examDate, ex.included ? "O" : "X", (ex.methods || []).join("/"), ex.date, ex.link, rp.student ? "O" : "", rp.school ? "O" : "", reportDueDate(d), rp.sentDate,
         d.status, (d.quote || {}).date, (d.quote || {}).bizType, (d.quote || {}).supply, (d.quote || {}).vat, totalAmount(d) || "", linesSummary((d.quote || {}).lines), (d.quote || {}).link, d.contactName, d.contactPhone, (d.items || []).map(i => i.no + "-" + i.qid).join(" "), (d.attachments || []).map(f => "[" + f.kind + "] " + f.name).join(" / "), d.memo]);
     });
