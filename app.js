@@ -1,7 +1,7 @@
 import { SIM_THRESHOLD, questionSimilarity, bestDuplicate } from "./duplicate-check.mjs";
 import { mergePatches, contentDifferences } from "./duplicate-merge.mjs";
 import { firebaseConfig } from "./firebase-config.js";
-import { initDelivery } from "./delivery.js?v=20261210-quote";
+import { initDelivery } from "./delivery.js?v=20261210-dvtab";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
@@ -612,6 +612,7 @@ function renderStats(){
   if(curDomain.startsWith("old:")) setFrameworkTab("old");
   if(curDomain.startsWith("new:")) setFrameworkTab("new");
   const isNew = frameworkTab === "new";
+  const inDelivery = document.getElementById("deliveryView").style.display !== "none";
   const areas = isNew ? NEW_AREAS : OLD_AREAS;
   const prefix = isNew ? "new:" : "old:";
   const count = {};
@@ -622,19 +623,28 @@ function renderStats(){
     '<button type="button" class="statchip total'+(curDomain===""?" active":"")+'" data-statdom="">전체 <b>'+allQuestions.length+'</b>문항</button>'+
     '</div>'+
     '<div class="fwtabs">'+
-      '<button type="button" class="fwtab'+(!isNew?" active":"")+'" data-fwtab="old">(구)직업기초능력 <b>'+allQuestions.filter(q=>q.domain).length+'</b> <span>10개 영역</span></button>'+
-      '<button type="button" class="fwtab'+(isNew?" active":"")+'" data-fwtab="new">직업공통능력 <b>'+allQuestions.filter(q=>q.domainNew).length+'</b> <span>7개 영역 · 2026 개편</span></button>'+
-    '</div>'+
-    '<div class="statline">';
-  areas.forEach(d=>{ html += chip(prefix+d, d, count[d]||0, (count[d]?"":" zero")); });
-  html += '</div>';
-  if(isNew){
+      '<button type="button" class="fwtab'+(!isNew&&!inDelivery?" active":"")+'" data-fwtab="old">(구)직업기초능력 <b>'+allQuestions.filter(q=>q.domain).length+'</b> <span>10개 영역</span></button>'+
+      '<button type="button" class="fwtab'+(isNew&&!inDelivery?" active":"")+'" data-fwtab="new">직업공통능력 <b>'+allQuestions.filter(q=>q.domainNew).length+'</b> <span>7개 영역 · 2026 개편</span></button>'+
+      '<button type="button" class="fwtab dvfwtab'+(inDelivery?" active":"")+'" data-fwtab="delivery">📦 납품 관리 <b>'+delivery.count()+'</b> <span>건</span></button>'+
+    '</div>';
+  if(!inDelivery){
+    html += '<div class="statline">';
+    areas.forEach(d=>{ html += chip(prefix+d, d, count[d]||0, (count[d]?"":" zero")); });
+    html += '</div>';
+  }
+  if(isNew && !inDelivery){
     html += '<div class="fwnote">직업공통능력으로 분류한 문항만 보여요. 기존 (구)직업기초능력 문항의 분류는 그대로 유지됩니다.</div>';
   }
   document.getElementById("statrow").innerHTML = html;
   document.getElementById("statrow").querySelectorAll("button[data-fwtab]").forEach(btn=>{
-    btn.addEventListener("click", ()=>{
-      setFrameworkTab(btn.getAttribute("data-fwtab"));
+    btn.addEventListener("click", async ()=>{
+      const t = btn.getAttribute("data-fwtab");
+      if(t === "delivery"){ document.getElementById("viewDeliveryBtn").click(); return; }
+      if(document.getElementById("deliveryView").style.display !== "none"){
+        if(!delivery.confirmLeave()) return;
+        setMainView("list");
+      }
+      setFrameworkTab(t);
       document.getElementById("domainFilter").value = frameworkTab+":*";
       refreshAfterFilterChange();
     });
@@ -673,6 +683,10 @@ function renderStats(){
   document.getElementById("statrow").querySelectorAll("button[data-statdom]").forEach(btn=>{
     btn.addEventListener("click", ()=>{
       const dom = btn.getAttribute("data-statdom");
+      if(document.getElementById("deliveryView").style.display !== "none"){
+        if(!delivery.confirmLeave()) return;
+        setMainView("list");
+      }
       document.getElementById("domainFilter").value = dom;
       refreshAfterFilterChange();
     });
@@ -866,7 +880,7 @@ function setMainView(name){
   document.getElementById("listView").style.display = name==="list" ? "block" : "none";
   document.getElementById("detailView").style.display = name==="detail" ? "block" : "none";
   document.getElementById("deliveryView").style.display = name==="delivery" ? "block" : "none";
-  document.getElementById("statrow").style.display = name==="delivery" ? "none" : "";
+  renderStats();
   document.getElementById("viewListBtn").classList.toggle("active", name==="list");
   document.getElementById("viewDetailBtn").classList.toggle("active", name==="detail");
   document.getElementById("viewDeliveryBtn").classList.toggle("active", name==="delivery");
@@ -923,7 +937,8 @@ const delivery = initDelivery({
     document.getElementById("domainFilter").value = "";
     openDetailFor(id);
   },
-  onShow: ()=>{}
+  onShow: ()=>{},
+  onChange: ()=>{ try{ renderStats(); }catch(e){} }
 });
 function openDetailFor(id){
   currentList = getFiltered();
