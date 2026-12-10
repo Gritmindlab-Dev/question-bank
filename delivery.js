@@ -467,6 +467,7 @@ export function initDelivery(ctx) {
           field("응시 인원", "applicants", { type: "number" }) +
           field("시험 시간(분)", "timeLimit", { type: "number" }) +
           field("상태", "status", { type: "select", options: STATUSES }) +
+          '<div class="formrow"><label>보고서</label><div class="dvreports">' + field("학생용", "reports.student", { type: "checkbox" }) + field("학교용", "reports.school", { type: "checkbox" }) + '</div></div>' +
         '</div>' +
       '</section>' +
 
@@ -479,12 +480,12 @@ export function initDelivery(ctx) {
         field("보고서 발송일", "reports.sentDate", { type: "date" }) +
       '</div></section>' +
 
-      '<section class="dvcard"><h3>해설 및 보고서</h3>' +
+      '<section class="dvcard"><h3>해설</h3>' +
         field("해설 제공", "explanation.included", { type: "checkbox" }) +
         '<div class="dvmethods">' + methodsHtml + '</div>' +
         '<div class="formgrid2">' + field("해설 제공일", "explanation.date", { type: "date" }) + field("해설 링크 (영상·파일)", "explanation.link", { placeholder: "https://" }) + '</div>' +
         field("해설 메모", "explanation.note", { placeholder: "예: 8/26 풀이영상 오픈, 학교에 해설지 PDF 메일 발송" }) +
-        '<div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:6px;">' + field("학생용 보고서", "reports.student", { type: "checkbox" }) + field("학교용 보고서", "reports.school", { type: "checkbox" }) + '</div>' +
+
       '</section>' +
       '</div>' +
 
