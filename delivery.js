@@ -137,7 +137,7 @@ export function parseQuoteText(text) {
   q.bizType = q.vat ? "과세" : "면세";
   const cm = t.split("\n").map(l => l.match(/모의고사.*?(\d+)\s*부(?![가-힣])/)).find(Boolean) || t.match(/(\d+)\s*부(?![가-힣])/);
   q.copies = cm ? Number(cm[1]) : "";
-  const qm = t.match(/(\d+)\s*제/);
+  const qm = (q.title || "").match(/(\d+)\s*제/) || t.match(/(\d+)\s*제/);
   q.questionCount = qm ? Number(qm[1]) : "";
   q.studentReport = /학생용\s*(?:1p\s*)?보고서|학생용[^\n]*보고서|보고서[^\n]*학생용/.test(t);
   q.schoolReport = /학교용\s*보고서|학교용[^\n]*보고서|보고서[^\n]*학교용/.test(t);
@@ -528,6 +528,14 @@ export function initDelivery(ctx) {
         o[keys[keys.length - 1]] = el.type === "checkbox" ? el.checked : el.value;
         const k = el.getAttribute("data-k");
         if (k === "school") renderItems();
+        if (k === "copies") {
+          editing.applicants = el.value;
+          const ap = document.querySelector('[data-k="applicants"]'); if (ap) ap.value = el.value;
+        }
+        if (k === "examTitle") {
+          const m = el.value.match(/(\d+)\s*제/);
+          if (m) { editing.timeLimit = timeLimitFor(+m[1]); const tl = document.querySelector('[data-k="timeLimit"]'); if (tl) tl.value = editing.timeLimit; }
+        }
         if (k === "examDate" || k === "examPlannedDate") renderDue();
         if (k === "reports.sent" && el.checked && !editing.reports.sentDate) {
           editing.reports.sentDate = today();
@@ -818,8 +826,9 @@ export function initDelivery(ctx) {
     d.quote = calcQuote({ ...d.quote, date: q.date || d.quote.date, bizType: q.bizType, supply: q.supply !== "" ? q.supply : d.quote.supply, lines: q.lines.length ? q.lines : (d.quote.lines || []) });
     if (q.school) d.school = q.school;
     if (!d.examTitle && q.title) d.examTitle = q.title;
-    if (q.copies) { d.copies = q.copies; if (d.applicants === "" || d.applicants == null) d.applicants = q.copies; }
-    if (q.questionCount && (d.timeLimit === "" || d.timeLimit == null)) d.timeLimit = timeLimitFor(q.questionCount);
+    // 규칙: 응시 인원 = 납품 부수, 시험 시간 = 문항 수(○○제) + 10분
+    if (q.copies) { d.copies = q.copies; d.applicants = q.copies; }
+    if (q.questionCount) d.timeLimit = timeLimitFor(q.questionCount);
     d.reports = { ...blankDelivery().reports, ...(d.reports || {}) };
     if (q.studentReport) d.reports.student = true;
     if (q.schoolReport) d.reports.school = true;
