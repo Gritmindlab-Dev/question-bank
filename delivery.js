@@ -467,13 +467,13 @@ export function initDelivery(ctx) {
           field("납품 부수", "copies", { type: "number" }) +
           field("응시 인원", "applicants", { type: "number" }) +
           field("시험 시간(분)", "timeLimit", { type: "number" }) +
-          field("상태", "status", { type: "select", options: STATUSES }) +
           '<div class="formrow"><label>해설</label><select id="dvExplainMethod">' + EXPLAIN_METHODS.map(m => '<option' + (m === curMethod ? " selected" : "") + '>' + esc(m) + '</option>').join("") + '</select></div>' +
           '<div class="formrow"><label>보고서</label><select id="dvReportType">' +
             [["none", "없음"], ["student", "학생용"], ["school", "학교용"], ["both", "학생용 + 학교용"]].map(([v, t]) => {
               const cur = d.reports.student && d.reports.school ? "both" : d.reports.student ? "student" : d.reports.school ? "school" : "none";
               return '<option value="' + v + '"' + (v === cur ? " selected" : "") + '>' + t + '</option>';
             }).join("") + '</select></div>' +
+          '<div class="formrow dvstatusrow">' + field("상태", "status", { type: "select", options: STATUSES }).replace('<div class="formrow">', '').replace(/<\/div>$/, '') + '</div>' +
         '</div>' +
       '</section>' +
 
@@ -482,7 +482,7 @@ export function initDelivery(ctx) {
         field("발송일", "deliveryDate", { type: "date" }) +
         field("응시 예정일", "examPlannedDate", { type: "date" }) +
         field("응시일", "examDate", { type: "date" }) +
-        '<div class="formrow"><label>보고서 발송 예정일 <span style="font-weight:400">(응시일 + 영업일 ' + REPORT_BUSINESS_DAYS + '일)</span></label><div class="dvdue" id="dvDue"></div></div>' +
+        '<div class="formrow"><label>보고서 발송 예정일(응시일+영업일' + REPORT_BUSINESS_DAYS + '일)</label><div class="dvdue" id="dvDue"></div></div>' +
         field("보고서 발송일", "reports.sentDate", { type: "date" }) +
       '</div></section>' +
 
