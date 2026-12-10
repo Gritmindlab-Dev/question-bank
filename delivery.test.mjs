@@ -77,3 +77,12 @@ test('CSV 한 줄 → 납품 기록 (빈 칸은 기존 값 유지, 날짜 정리
   const d2 = csvRecordToDelivery({ '학교·기관': 'B고', '문항구성(번호-ID)': '1-com-0001 2-NUM-0003' }, null);
   assert.deepEqual(d2.items, [{ no: 1, qid: 'COM-0001' }, { no: 2, qid: 'NUM-0003' }]);
 });
+
+test('견적서 PDF 글 읽기 (군산기계공고 견적서 형식)', async () => {
+  const { parseQuoteText } = await import('./delivery.js');
+  const t = '견적명군산기계공업고등학교 NCS모의고사공급자상호그릿마인드랩\n견적서발주자군산기계공업고등학교등록번호190-02-01553\n견적일2026년 10월 30일주소\n모의고사NCS모의고사기본50제NCS 피듈형 의수문자기_고졸채용 기줄직 기본형18부14,000)252,000)\n보고서NCS보고서학생용18명5,000)90,000)\n소계342,000)\n부가세34,200)\n총계376,200)';
+  const q = parseQuoteText(t);
+  assert.equal(q.school, '군산기계공업고등학교');
+  assert.equal(q.date, '2026-10-30');
+  assert.deepEqual([q.supply, q.vat, q.total, q.bizType, q.copies], [342000, 34200, 376200, '과세', 18]);
+});
