@@ -467,7 +467,11 @@ export function initDelivery(ctx) {
           field("응시 인원", "applicants", { type: "number" }) +
           field("시험 시간(분)", "timeLimit", { type: "number" }) +
           field("상태", "status", { type: "select", options: STATUSES }) +
-          '<div class="formrow"><label>보고서</label><div class="dvreports">' + field("학생용", "reports.student", { type: "checkbox" }) + field("학교용", "reports.school", { type: "checkbox" }) + '</div></div>' +
+          '<div class="formrow"><label>보고서</label><select id="dvReportType">' +
+            [["none", "없음"], ["student", "학생용"], ["school", "학교용"], ["both", "학생용 + 학교용"]].map(([v, t]) => {
+              const cur = d.reports.student && d.reports.school ? "both" : d.reports.student ? "student" : d.reports.school ? "school" : "none";
+              return '<option value="' + v + '"' + (v === cur ? " selected" : "") + '>' + t + '</option>';
+            }).join("") + '</select></div>' +
         '</div>' +
       '</section>' +
 
@@ -565,6 +569,11 @@ export function initDelivery(ctx) {
     });
     $("dvRenumber").addEventListener("click", () => { editing.items.forEach((it, i) => it.no = i + 1); renderItems(); });
     $("dvMakeExam").addEventListener("click", makeExam);
+    $("dvReportType").addEventListener("change", (e) => {
+      const v = e.target.value;
+      editing.reports.student = v === "student" || v === "both";
+      editing.reports.school = v === "school" || v === "both";
+    });
     $("dvExamFile").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) analyzeExamFile(f); });
     if ($("dvFileInput")) $("dvFileInput").addEventListener("change", (e) => uploadFiles(Array.from(e.target.files || [])));
     $("dvQuoteFile").addEventListener("change", async (e) => {
