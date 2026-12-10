@@ -317,7 +317,7 @@ export function initDelivery(ctx) {
     const totalCopies = list.reduce((n, d) => n + (Number(d.copies) || 0), 0);
     const schools = new Set(list.map(d => normSchool(d.school)).filter(Boolean)).size;
     const totalWon = list.reduce((n, d) => n + totalAmount(d), 0);
-    $("dvSummary").innerHTML = '납품 <b>' + list.length + '</b>건 · 학교·기관 <b>' + schools + '</b>곳 · 총 <b>' + totalCopies.toLocaleString() + '</b>부 · 출제 문항 <b>' + totalQ + '</b>개 · 견적 합계 <b>' + won(totalWon) + '</b>';
+    $("dvSummary").innerHTML = '납품 <b>' + list.length + '</b>건 · 학교 및 기관 <b>' + schools + '</b>곳 · 총 <b>' + totalCopies.toLocaleString() + '</b>부 · 출제 문항 <b>' + totalQ + '</b>개 · 견적 합계 <b>' + won(totalWon) + '</b>';
     if (viewMode === "school") { renderSchoolView(list); return; }
     if (!list.length) {
       $("deliveryList").innerHTML = '<div class="emptyrow" style="background:var(--card);border:1px solid var(--line);border-radius:12px;">' +
@@ -425,8 +425,9 @@ export function initDelivery(ctx) {
   function renderEditor() {
     const d = editing;
     const ex = d.explanation;
-    const methodsHtml = EXPLAIN_METHODS.map(m =>
-      '<label class="dvcheck"><input type="checkbox" data-method="' + esc(m) + '"' + ((ex.methods || []).includes(m) ? " checked" : "") + '> ' + esc(m) + '</label>').join("");
+    // 해설은 항상 제공. 방식은 모의고사 칸의 드롭다운 하나로
+    ex.included = true;
+    const curMethod = (ex.methods || [])[0] || EXPLAIN_METHODS[0];
     $("deliveryEditor").innerHTML =
       '<div class="dvhead"><button class="btn ghost small" id="dvBack">← 납품 목록</button>' +
       '<h2>' + (editingIsNew ? "새 납품 등록" : esc(d.id) + " · " + esc(d.school || "")) + '</h2>' +
@@ -449,8 +450,8 @@ export function initDelivery(ctx) {
         '<div id="dvQuoteOpen"></div>' +
       '</section>' +
 
-      '<section class="dvcard"><h3>학교·기관</h3>' +
-        field("학교·기관명", "school", { placeholder: "예: 수도전기공업고등학교", list: "dvSchoolList" }) +
+      '<section class="dvcard"><h3>학교 및 기관</h3>' +
+        field("학교 및 기관명", "school", { placeholder: "예: 수도전기공업고등학교", list: "dvSchoolList" }) +
         '<datalist id="dvSchoolList">' + schoolNames().map(n => '<option value="' + esc(n) + '">').join("") + '</datalist>' +
         field("대상 (학년·과정)", "target", { placeholder: "예: 3학년 전기과" }) +
         '<div class="formgrid2">' + field("담당자", "contactName") + field("연락처", "contactPhone") + '</div>' +
@@ -467,6 +468,7 @@ export function initDelivery(ctx) {
           field("응시 인원", "applicants", { type: "number" }) +
           field("시험 시간(분)", "timeLimit", { type: "number" }) +
           field("상태", "status", { type: "select", options: STATUSES }) +
+          '<div class="formrow"><label>해설</label><select id="dvExplainMethod">' + EXPLAIN_METHODS.map(m => '<option' + (m === curMethod ? " selected" : "") + '>' + esc(m) + '</option>').join("") + '</select></div>' +
           '<div class="formrow"><label>보고서</label><select id="dvReportType">' +
             [["none", "없음"], ["student", "학생용"], ["school", "학교용"], ["both", "학생용 + 학교용"]].map(([v, t]) => {
               const cur = d.reports.student && d.reports.school ? "both" : d.reports.student ? "student" : d.reports.school ? "school" : "none";
@@ -485,9 +487,7 @@ export function initDelivery(ctx) {
       '</div></section>' +
 
       '<section class="dvcard"><h3>해설</h3>' +
-        field("해설 제공", "explanation.included", { type: "checkbox" }) +
-        '<div class="dvmethods">' + methodsHtml + '</div>' +
-        '<div class="formgrid2">' + field("해설 제공일", "explanation.date", { type: "date" }) + field("해설 링크 (영상·파일)", "explanation.link", { placeholder: "https://" }) + '</div>' +
+        '<div class="formgrid2">' + field("해설 제공일", "explanation.date", { type: "date" }) + field("해설 링크 (영상, 파일)", "explanation.link", { placeholder: "https://" }) + '</div>' +
         field("해설 메모", "explanation.note", { placeholder: "예: 8/26 풀이영상 오픈, 학교에 해설지 PDF 메일 발송" }) +
 
       '</section>' +
@@ -551,12 +551,7 @@ export function initDelivery(ctx) {
         if (el.getAttribute("data-k").startsWith("quote.")) renderQuoteSum();
       });
     });
-    root.querySelectorAll("[data-method]").forEach(el => el.addEventListener("change", () => {
-      const m = el.getAttribute("data-method");
-      const set = new Set(editing.explanation.methods || []);
-      el.checked ? set.add(m) : set.delete(m);
-      editing.explanation.methods = EXPLAIN_METHODS.filter(x => set.has(x));
-    }));
+
     $("dvBack").addEventListener("click", () => { if (confirmLeave()) closeEditor(); });
     $("dvSave").addEventListener("click", save);
     if ($("dvDelete")) $("dvDelete").addEventListener("click", remove);
@@ -569,6 +564,7 @@ export function initDelivery(ctx) {
     });
     $("dvRenumber").addEventListener("click", () => { editing.items.forEach((it, i) => it.no = i + 1); renderItems(); });
     $("dvMakeExam").addEventListener("click", makeExam);
+    $("dvExplainMethod").addEventListener("change", (e) => { editing.explanation.methods = [e.target.value]; editing.explanation.included = true; });
     $("dvReportType").addEventListener("change", (e) => {
       const v = e.target.value;
       editing.reports.student = v === "student" || v === "both";
@@ -702,7 +698,7 @@ export function initDelivery(ctx) {
   // 저장: 납품 문서 + 관련 문항 사용 이력 동기화
   async function save() {
     const d = editing;
-    if (!d.school.trim()) { msg("학교·기관명을 입력해 주세요.", true); return false; }
+    if (!d.school.trim()) { msg("학교 및 기관명을 입력해 주세요.", true); return false; }
     const nos = d.items.map(i => i.no);
     if (new Set(nos).size !== nos.length) { msg("문항 번호가 겹쳐요. [번호 1부터 다시 매기기]를 눌러 정리해 주세요.", true); return false; }
     const btn = $("dvSave"); btn.disabled = true; btn.textContent = "저장 중...";
@@ -731,6 +727,8 @@ export function initDelivery(ctx) {
     d.quote = calcQuote(d.quote || blankDelivery().quote);
     d.reports = { ...blankDelivery().reports, ...(d.reports || {}) };
     d.reports.dueDate = reportDueDate(d);
+    d.explanation = { ...blankDelivery().explanation, ...(d.explanation || {}), included: true };
+    if (!(d.explanation.methods || []).length) d.explanation.methods = [EXPLAIN_METHODS[0]];
     d.amount = d.quote.total === "" ? (d.amount ?? "") : d.quote.total;
     const num = (v) => v === "" || v == null ? "" : Number(v);
     const docData = JSON.parse(JSON.stringify({ ...d, copies: num(d.copies), applicants: num(d.applicants), amount: num(d.amount),
