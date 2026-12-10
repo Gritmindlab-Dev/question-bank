@@ -125,6 +125,7 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .dvtable .dvtypecol{min-width:300px;font-size:12.5px;line-height:1.5;}
 #deliveryEditor .dvcard .formrow:has(input[data-k="examType"]){grid-column:span 3;}
 .dvcontactbar{display:flex;gap:10px;align-items:center;}
+.dvselcell{width:28px;}
 .dvschool{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px;}
 .dvschoolhead{display:flex;gap:12px;align-items:baseline;margin-bottom:6px;}
 .dvschoolhead span{font-size:12px;color:var(--muted);}
@@ -293,22 +294,23 @@ table.dataTable td{color:#333B4D;}
         <input type="text" id="dvSearch" placeholder="학교, 시험명, 납품번호, 담당자 검색...">
         <select id="dvYear"><option value="">연도 전체</option></select>
         <select id="dvStatus"></select>
-        <select id="dvSort"><option value="examAsc">응시일 빠른 순</option><option value="examDesc">응시일 최근 순</option><option value="order">발주일 최근 순</option></select>
+        <select id="dvSort"><option value="order">최근 발주 순</option><option value="examDesc">응시일 최근 순</option><option value="examAsc">응시일 빠른 순</option></select>
         <div class="viewToggle dvviews" style="margin:0;">
           <button class="active" data-dvview="list" type="button">납품 건별</button>
           <button data-dvview="school" type="button">학교별</button>
         </div>
         <div style="flex:1"></div>
-        <button class="btn ghost small" id="dvBulkToggle" type="button">일괄 등록 및 CSV 가져오기 ▾</button>
-        <button class="btn ghost small" id="dvExportBtn">CSV 내보내기</button>
+        <button class="btn ghost small" id="dvBulkToggle" type="button">일괄 등록 및 엑셀 가져오기 ▾</button>
+        <button class="btn ghost small" id="dvExportAll" type="button">엑셀 전체 내보내기</button>
+        <button class="btn ghost small" id="dvExportSel" type="button">선택 내보내기 (0)</button>
         <label class="btn primary small dvquotebtn">견적서로 등록<input type="file" id="dvQuoteImport" accept=".pdf" multiple hidden></label>
         <button class="btn ghost small" id="dvNewBtn">＋ 직접 입력</button>
       </div>
       <div class="dvbulkbar" id="dvBulkBar" style="display:none;">
         <div class="dvbulkitem"><b>시험지 여러 개 한 번에 등록</b><span>PDF/DOCX를 여러 개 고르면 파일마다 납품 기록을 만들고 문제은행과 대조해요. 학교명과 학년은 파일명에서 찾아요.</span>
           <div class="dvbulkctl"><input type="file" id="dvBulkExamFiles" accept=".pdf,.docx" multiple><label class="dvcheck"><input type="checkbox" id="dvBulkRegister"> 문제은행에 없는 문항은 새로 등록</label></div></div>
-        <div class="dvbulkitem"><b>CSV로 한꺼번에 입력 및 수정</b><span>엑셀이나 구글 시트에서 응시일, 부수, 견적 등을 채운 CSV를 올리면 한 번에 반영돼요. 납품번호가 있으면 수정, 없으면 새로 추가.</span>
-          <div class="dvbulkctl"><input type="file" id="dvCsvFile" accept=".csv"><button class="btn small ghost" id="dvTemplateBtn" type="button">빈 양식 받기</button></div></div>
+        <div class="dvbulkitem"><b>엑셀로 한꺼번에 입력 및 수정</b><span>내보낸 엑셀(또는 구글 시트에서 받은 엑셀, CSV)에 응시일, 부수, 견적 등을 채워 올리면 한 번에 반영돼요. 납품번호가 있으면 수정, 없으면 새로 추가.</span>
+          <div class="dvbulkctl"><input type="file" id="dvCsvFile" accept=".xlsx,.xls,.csv"><button class="btn small ghost" id="dvTemplateBtn" type="button">빈 양식 받기</button></div></div>
       </div>
       <div id="dvBulkPanel"></div>
       <div class="dvsummary" id="dvSummary"></div>
@@ -680,6 +682,6 @@ table.dataTable td{color:#333B4D;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="./app.js?v=20261210-contact"></script>
+<script type="module" src="./app.js?v=20261210-xlsx"></script>
 </body>
 </html>
