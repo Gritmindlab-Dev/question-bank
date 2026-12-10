@@ -329,7 +329,7 @@ export function initDelivery(ctx) {
       return;
     }
     const fmt = (v) => v ? esc(v.replace(/-/g, ".")) : '<span style="color:var(--muted)">-</span>';
-    let html = '<table class="qtable dvtable"><thead><tr><th>발주일</th><th>발송일</th><th>응시일</th><th>학교(기관)</th><th>시험명</th><th>시험 유형</th><th>문항</th><th>부수</th><th>해설</th><th>견적</th><th>상태</th></tr></thead><tbody>';
+    let html = '<table class="qtable dvtable"><thead><tr><th>발주일</th><th>발송일</th><th>응시일</th><th>학교 및 기관</th><th>시험명</th><th class="dvtypecol">시험 유형</th><th>문항</th><th>부수</th><th>견적</th><th>상태</th></tr></thead><tbody>';
     list.forEach(d => {
       const ex = d.explanation || {};
       const files = (d.attachments || []).length;
@@ -339,12 +339,10 @@ export function initDelivery(ctx) {
         '<td class="datecell"><b>' + (d.examDate ? fmt(d.examDate) : (d.examPlannedDate ? '<span class="dvplanned">' + fmt(d.examPlannedDate) + ' 예정</span>' : fmt(""))) + '</b></td>' +
         '<td><b>' + esc(d.school || "-") + '</b>' + (d.target ? ' <span class="subdom">' + esc(d.target) + '</span>' : '') + '</td>' +
         '<td>' + esc(d.examTitle || "-") + (files ? ' <span class="dvkind" title="첨부 파일">📎' + files + '</span>' : '') + '</td>' +
-        '<td style="font-size:12px;">' + (d.examType ? '<b>' + esc(d.examType) + '</b>' : '<span style="color:var(--muted)">' + (d.framework === "new" ? "직업공통" : "(구)직업기초") + ', ' + esc((d.edition || "").replace("(학교 로고)", "")) + ', ' + esc(d.mode || "") + '</span>') + '</td>' +
+        '<td class="dvtypecol">' + (d.examType ? '<b>' + esc(d.examType) + '</b>' : '<span style="color:var(--muted)">' + (d.framework === "new" ? "직업공통" : "(구)직업기초") + ', ' + esc((d.edition || "").replace("(학교 로고)", "")) + ', ' + esc(d.mode || "") + '</span>') + '</td>' +
         '<td class="datecell">' + (questionCountOf(d) || "-") + '</td>' +
         '<td class="datecell">' + (d.copies !== "" && d.copies != null ? Number(d.copies).toLocaleString() : "-") + '</td>' +
-        '<td style="font-size:11.5px;">' + (ex.included ? esc((ex.methods || []).map(m => m.replace(/\(.*\)/, "")).join(", ") || "포함") : '<span style="color:var(--muted)">없음</span>') + '</td>' +
-        '<td class="datecell">' + (totalAmount(d) ? won(totalAmount(d)) : '<span style="color:var(--muted)">-</span>') +
-          (((d.quote || {}).lines || []).length ? '<div class="subdom">' + esc(linesSummary(d.quote.lines)) + '</div>' : '') + '</td>' +
+        '<td class="datecell">' + (totalAmount(d) ? won(totalAmount(d)) : '<span style="color:var(--muted)">-</span>') + '</td>' +
         '<td>' + statusChip(d.status) + '</td></tr>';
     });
     html += '</tbody></table>';
