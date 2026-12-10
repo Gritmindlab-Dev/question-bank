@@ -2,7 +2,7 @@ import { SIM_THRESHOLD, questionSimilarity, bestDuplicate } from "./duplicate-ch
 import { mergePatches, contentDifferences } from "./duplicate-merge.mjs";
 import { firebaseConfig } from "./firebase-config.js";
 import { splitOcrExam } from "./ocr-split.mjs?v=20261210";
-import { initDelivery } from "./delivery.js?v=20261210-st";
+import { initDelivery } from "./delivery.js?v=20261210-nodot";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
@@ -179,7 +179,7 @@ document.getElementById("restoreDuplicates").addEventListener("click", async ()=
     box.append(note);
     for(const q of archived){
       const row=document.createElement("div"); row.className="dupBox";
-      const label=document.createElement("p"); label.textContent=q.id+" → "+q.mergedInto+" · "+q.stem;
+      const label=document.createElement("p"); label.textContent=q.id+" → "+q.mergedInto+", "+q.stem;
       const restore=document.createElement("button"); restore.className="btn ghost small"; restore.textContent=q.id+" 복구";
       restore.onclick=async()=>{
         restore.disabled=true;
@@ -218,22 +218,22 @@ document.getElementById("scanDuplicates").addEventListener("click", async ()=>{
     }
     box.replaceChildren();
     const summary = document.createElement("p");
-    summary.textContent = "전체 " + questions.length + "개 검사 완료 · 중복 의심 " + matches.length + "쌍. 내용을 비교해 확인해주세요. 자동 삭제하지 않습니다.";
+    summary.textContent = "전체 " + questions.length + "개 검사 완료, 중복 의심 " + matches.length + "쌍. 내용을 비교해 확인해주세요. 자동 삭제하지 않습니다.";
     box.append(summary);
     for(const match of matches.sort((a,b)=>b.sim-a.sim)){
       const row = document.createElement("details");
       row.className = "dupBox";
       const title = document.createElement("summary");
-      title.textContent = match.a.id + " ↔ " + match.b.id + " · 유사도 " + Math.round(match.sim*100) + "%";
+      title.textContent = match.a.id + " ↔ " + match.b.id + ", 유사도 " + Math.round(match.sim*100) + "%";
       row.append(title);
       const differences = document.createElement("p");
       const fields = contentDifferences(match.a, match.b);
-      differences.textContent = fields.length ? "다른 항목: " + fields.join(", ") + ". 남길 문항의 내용이 유지됩니다. 첨부자료는 각 문항의 상세 확인에서 볼 수 있습니다." : "발문·지문·보기·정답·첨부자료·해설이 같습니다.";
+      differences.textContent = fields.length ? "다른 항목: " + fields.join(", ") + ". 남길 문항의 내용이 유지됩니다. 첨부자료는 각 문항의 상세 확인에서 볼 수 있습니다." : "발문, 지문, 보기, 정답, 첨부자료, 해설이 같습니다.";
       row.append(differences);
       for(const q of [match.a, match.b]){
         const content = document.createElement("pre");
         content.style.cssText = "white-space:pre-wrap;font:inherit";
-        content.textContent = [q.id + " · " + (q.source || ""), q.stem, q.passage, ...(q.choices || []).map((c,i)=>(i+1)+". "+c), "정답: " + (q.answer || "미입력"), "이미지 " + (q.images||[]).length + "개 · 표/그래프 " + (q.dataBlocks||[]).length + "개", "사용 이력 " + (q.usageLog||[]).length + "건"].filter(Boolean).join("\n");
+        content.textContent = [q.id + ", " + (q.source || ""), q.stem, q.passage, ...(q.choices || []).map((c,i)=>(i+1)+". "+c), "정답: " + (q.answer || "미입력"), "이미지 " + (q.images||[]).length + "개, 표/그래프 " + (q.dataBlocks||[]).length + "개", "사용 이력 " + (q.usageLog||[]).length + "건"].filter(Boolean).join("\n");
         const open = document.createElement("button");
         open.className = "btn ghost small";
         open.textContent = q.id + " 상세 확인";
@@ -622,7 +622,7 @@ function renderStats(){
     '<button type="button" class="statchip'+(curDomain===val?" active":"")+(extra||"")+'" data-statdom="'+val+'">'+label+' <b>'+n+'</b></button>';
   let html = '<div class="fwtabs">'+
       '<button type="button" class="fwtab'+(!isNew&&!inDelivery?" active":"")+'" data-fwtab="old">(구)직업기초능력 <b>'+allQuestions.filter(q=>q.domain).length+'</b> <span>10개 영역</span></button>'+
-      '<button type="button" class="fwtab'+(isNew&&!inDelivery?" active":"")+'" data-fwtab="new">직업공통능력 <b>'+allQuestions.filter(q=>q.domainNew).length+'</b> <span>7개 영역 · 2026 개편</span></button>'+
+      '<button type="button" class="fwtab'+(isNew&&!inDelivery?" active":"")+'" data-fwtab="new">직업공통능력 <b>'+allQuestions.filter(q=>q.domainNew).length+'</b> <span>7개 영역, 2026 개편</span></button>'+
       '<button type="button" class="fwtab dvfwtab'+(inDelivery?" active":"")+'" data-fwtab="delivery">납품 관리 <b>'+delivery.count()+'</b> <span>건</span></button>'+
     '</div>';
   if(!inDelivery){
@@ -1057,7 +1057,7 @@ function renderDetail(){
   const usageBox = document.getElementById("qUsageList");
   const usage = q.usageLog||[];
   usageBox.innerHTML = usage.length
-    ? usage.map(u=>'<div>'+ [u.institution, u.when, u.grade].filter(Boolean).join(' · ') +'</div>').join('')
+    ? usage.map(u=>'<div>'+ [u.institution, u.when, u.grade].filter(Boolean).join(', ') +'</div>').join('')
     : '-';
   const stemEl = document.getElementById("stemText");
   stemEl.value = q.stem||"";
@@ -1087,7 +1087,7 @@ function renderDetail(){
   document.getElementById("examNumInput").value = (q.examQuestionNumber!=null ? q.examQuestionNumber : "");
   document.getElementById("createdDateInput").value = createdDateOf(q);
   document.getElementById("createdDateHint").textContent = createdDateOf(q) ? "" : (createdFallbackOf(q) ? "미입력 (DB 등록일 "+createdFallbackOf(q)+")" : "미입력");
-  document.getElementById("versionTag").textContent = q.version&&q.version>1 ? ("v"+q.version+" · 이전 버전 "+(q.history?q.history.length:0)+"건 보관") : "";
+  document.getElementById("versionTag").textContent = q.version&&q.version>1 ? ("v"+q.version+", 이전 버전 "+(q.history?q.history.length:0)+"건 보관") : "";
   document.getElementById("prevBtn").disabled = detailIdx===0;
   document.getElementById("nextBtn").disabled = detailIdx===currentList.length-1;
   setSaveStatus("", "");
@@ -1705,7 +1705,7 @@ document.getElementById("openSingle").addEventListener("click", ()=>{
 function openEditFor(id){
   editingId = id;
   const q = allQuestions.find(x=>x.id===id);
-  document.getElementById("singleTitle").textContent = "문제 편집 · "+id;
+  document.getElementById("singleTitle").textContent = "문제 편집 "+id;
   document.getElementById("f_domain").value = q.domain||"";
   document.getElementById("f_domainNew").value = q.domainNew||"";
   document.getElementById("f_createdDate").value = createdDateOf(q) || "";
@@ -2131,7 +2131,7 @@ async function handleExamFile(file){
 
     document.getElementById("batchInput").value = text;
     const metaNote = filledFields.length
-      ? (" (파일명에서 "+filledFields.join("·")+" 자동 채움 — 위에서 확인/수정해주세요)")
+      ? (" (파일명에서 "+filledFields.join(", ")+" 자동 채움 — 위에서 확인/수정해주세요)")
       : "";
     statusEl.textContent = "✓ 텍스트를 추출했어요. 아래 내용을 확인하고 '분석하기'를 눌러주세요 (표/이미지 있는 문제는 별도로 확인이 필요할 수 있어요)."+metaNote;
   }catch(err){
@@ -2554,7 +2554,7 @@ document.getElementById("parseBatch").addEventListener("click", async ()=>{
     item._matchIsExisting = !!(best.q && !String(best.q.id).startsWith("(배치 내"));
     item._sim = best.sim;
     const cls = item._dup ? "dup" : "ok";
-    const statusText = item._dup ? ("중복 의심 "+Math.round(best.sim*100)+"% · "+best.q.id) : "등록 가능";
+    const statusText = item._dup ? ("중복 의심 "+Math.round(best.sim*100)+"%, "+best.q.id) : "등록 가능";
     const imgWarnBadge = item.needsImage
       ? '<span style="display:inline-block;background:var(--warn-bg);color:var(--warn);font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:6px;">🖼 이미지 첨부 필요</span>'
       : "";
@@ -2733,7 +2733,7 @@ document.getElementById("registerAllOk").addEventListener("click", async ()=>{
     if(!item._forceAdd && match.sim >= SIM_THRESHOLD){
       duplicateCount++;
       const row = document.querySelector('.batchItem[data-idx="'+batchParsed.indexOf(item)+'"]');
-      if(row) { row.classList.add("dup"); row.querySelector(".status").textContent = "등록 제외: 기존 " + match.q.id + " · 중복 의심 " + Math.round(match.sim*100) + "%"; }
+      if(row) { row.classList.add("dup"); row.querySelector(".status").textContent = "등록 제외: 기존 " + match.q.id + ", 중복 의심 " + Math.round(match.sim*100) + "%"; }
       continue;
     }
     const hasImage = (item.images||[]).length > 0;

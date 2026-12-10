@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>그릿마인드랩 문제은행 · 관리자</title>
+<title>그릿마인드랩 문제은행 관리자</title>
 <style>
 @import url('https://cdnjs.cloudflare.com/ajax/libs/pretendard/1.3.9/static/pretendard.css');
 :root{
@@ -266,7 +266,7 @@ table.dataTable td{color:#333B4D;}
 
 <div class="app" id="appRoot" style="display:none;">
   <div class="topline">
-    <div class="brand"><h1>그릿마인드랩 문제은행 · 관리자</h1><div class="sub">전체 <span id="totalCount">0</span>문항</div></div>
+    <div class="brand"><h1>그릿마인드랩 문제은행 관리자</h1><div class="sub">전체 <span id="totalCount">0</span>문항</div></div>
     <div class="topbtns">
       <span class="userTag" id="userEmailTag"></span>
       <button class="btn ghost small" id="seedImportBtn" style="display:none;">초기 데이터 가져오기</button>
@@ -296,15 +296,15 @@ table.dataTable td{color:#333B4D;}
           <button data-dvview="school" type="button">학교별</button>
         </div>
         <div style="flex:1"></div>
-        <button class="btn ghost small" id="dvBulkToggle" type="button">일괄 등록·CSV 가져오기 ▾</button>
+        <button class="btn ghost small" id="dvBulkToggle" type="button">일괄 등록 및 CSV 가져오기 ▾</button>
         <button class="btn ghost small" id="dvExportBtn">CSV 내보내기</button>
         <label class="btn primary small dvquotebtn">견적서로 등록<input type="file" id="dvQuoteImport" accept=".pdf" multiple hidden></label>
         <button class="btn ghost small" id="dvNewBtn">＋ 직접 입력</button>
       </div>
       <div class="dvbulkbar" id="dvBulkBar" style="display:none;">
-        <div class="dvbulkitem"><b>시험지 여러 개 한 번에 등록</b><span>PDF/DOCX를 여러 개 고르면 파일마다 납품 기록을 만들고 문제은행과 대조해요. 학교명·학년은 파일명에서 찾아요.</span>
+        <div class="dvbulkitem"><b>시험지 여러 개 한 번에 등록</b><span>PDF/DOCX를 여러 개 고르면 파일마다 납품 기록을 만들고 문제은행과 대조해요. 학교명과 학년은 파일명에서 찾아요.</span>
           <div class="dvbulkctl"><input type="file" id="dvBulkExamFiles" accept=".pdf,.docx" multiple><label class="dvcheck"><input type="checkbox" id="dvBulkRegister"> 문제은행에 없는 문항은 새로 등록</label></div></div>
-        <div class="dvbulkitem"><b>CSV로 한꺼번에 입력·수정</b><span>엑셀이나 구글 시트에서 응시일·부수·견적 등을 채운 CSV를 올리면 한 번에 반영돼요. 납품번호가 있으면 수정, 없으면 새로 추가.</span>
+        <div class="dvbulkitem"><b>CSV로 한꺼번에 입력 및 수정</b><span>엑셀이나 구글 시트에서 응시일, 부수, 견적 등을 채운 CSV를 올리면 한 번에 반영돼요. 납품번호가 있으면 수정, 없으면 새로 추가.</span>
           <div class="dvbulkctl"><input type="file" id="dvCsvFile" accept=".csv"><button class="btn small ghost" id="dvTemplateBtn" type="button">빈 양식 받기</button></div></div>
       </div>
       <div id="dvBulkPanel"></div>
@@ -470,7 +470,7 @@ table.dataTable td{color:#333B4D;}
       <button type="button" class="btn small ghost" id="f_addDataBlock">표/그래프 추가</button>
       <div id="f_dataBlockPreview" style="margin-top:8px;display:flex;flex-direction:column;gap:6px;"></div>
     </div>
-    <div class="formrow"><label>사용 이력 (기관 · 사용 시기 · 학년, 여러 건 추가 가능)</label>
+    <div class="formrow"><label>사용 이력 (기관, 사용 시기, 학년, 여러 건 추가 가능)</label>
       <div class="formgrid2" style="grid-template-columns:1.2fr 1fr 0.8fr;gap:8px;">
         <input type="text" id="f_usageInst" placeholder="예: 한신대">
         <input type="text" id="f_usageWhen" placeholder="예: 2025년 2학기">
@@ -596,13 +596,13 @@ table.dataTable td{color:#333B4D;}
   <div class="modal">
     <button type="button" class="modalCloseX" id="closeXHwpx" aria-label="닫기">×</button>
     <h2>HWPX(한글) 내보내기</h2>
-    <div class="modalsub">선택한 <span id="hwpxCount">0</span>개 문항을 한글 파일로 만듭니다. 글꼴·문단 모양은 경상대 50제 시험지와 같게 맞춥니다.</div>
+    <div class="modalsub">선택한 <span id="hwpxCount">0</span>개 문항을 한글 파일로 만듭니다. 글꼴과 문단 모양은 경상대 50제 시험지와 같게 맞춥니다.</div>
     <div class="formrow"><label>문서 제목</label><input type="text" id="hwpx_title" value="그릿마인드랩 NCS 모의고사"></div>
     <div class="formgrid2">
       <div class="formrow"><label>문항 순서</label>
         <select id="hwpx_order"><option value="list">지금 목록에 보이는 순서</option><option value="domain">영역 → 출처 → 원문항번호 순</option></select>
       </div>
-      <div class="formrow"><label>정답·해설</label>
+      <div class="formrow"><label>정답 및 해설</label>
         <select id="hwpx_answers"><option value="table">맨 뒤에 정답표</option><option value="explain">맨 뒤에 정답 및 해설</option><option value="none">넣지 않음</option></select>
       </div>
       <div class="formrow"><label>머리말 상자</label>
@@ -677,6 +677,6 @@ table.dataTable td{color:#333B4D;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="./app.js?v=20261210-st"></script>
+<script type="module" src="./app.js?v=20261210-nodot"></script>
 </body>
 </html>
