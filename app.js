@@ -2,7 +2,7 @@ import { SIM_THRESHOLD, questionSimilarity, bestDuplicate } from "./duplicate-ch
 import { mergePatches, contentDifferences } from "./duplicate-merge.mjs";
 import { firebaseConfig } from "./firebase-config.js";
 import { splitOcrExam } from "./ocr-split.mjs?v=20261210";
-import { initDelivery } from "./delivery.js?v=20261210-xlsx";
+import { initDelivery } from "./delivery.js?v=20261212-ocrq";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
@@ -1010,6 +1010,12 @@ const delivery = initDelivery({
     });
   },
   extractPdfText: (file)=>extractPdfText(file),
+  // 글자가 없는 PDF(이미지 견적서 등)는 글자 인식까지 해서 글을 돌려줌
+  readPdfText: async (file, onProgress)=>{
+    const text = await extractPdfText(file);
+    if(text.replace(/\s/g,"").length >= 50) return text;
+    return await ocrPdfText(file, onProgress);
+  },
   registerQuestion: async (item, {source, framework, createdDate})=>{
     const isNewFw = framework === "new";
     const area = item.domain || "";
