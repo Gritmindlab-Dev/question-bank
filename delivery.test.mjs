@@ -126,7 +126,7 @@ test("링크 칸과 해설 메모를 메모로 옮김", async () => {
   const d = { memo: "기존 메모", quote: { link: "https://q" }, explanation: { link: "https://e", note: "영상 오픈" }, files: { examLink: "", answerLink: "https://a", etcLink: "" } };
   linksToMemo(d);
   assert.equal(d.memo, "기존 메모\n견적서 링크: https://q\n해설 링크: https://e\n해설: 영상 오픈\n정답 및 해설 링크: https://a");
-  assert.equal(d.quote.link, ""); assert.equal(d.explanation.note, ""); assert.equal(d.files.answerLink, "");
+  assert.equal(d.quote.link, undefined); assert.equal(d.explanation.note, undefined); assert.equal(d.files, undefined);
   linksToMemo(d); assert.equal(d.memo.split("\n").length, 5);
 });
 

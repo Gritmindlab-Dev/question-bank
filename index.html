@@ -34,8 +34,6 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .btn.danger{background:var(--danger-bg);color:var(--danger);}
 .btn.outline{background:#fff;color:var(--ring);border:1.5px solid var(--ring);}
 .btn.outline:hover{background:var(--ok-bg);}
-#fileExtractStatus.filledNote{background:var(--ok-bg);color:#166B61;font-weight:700;border-radius:8px;padding:8px 10px;}
-.formrow input.justFilled{border-color:var(--ring) !important;background:#EAF6F5 !important;transition:background 2.5s ease, border-color 2.5s ease;}
 .userTag{font-size:11.5px;color:var(--muted);font-family:var(--mono);}
 
 .statrow{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 18px;}
@@ -47,7 +45,6 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .statrow{flex-direction:column;align-items:stretch;gap:10px;}
 .statline{display:flex;gap:10px;flex-wrap:wrap;}
 .statchip.zero{opacity:.55;}
-.statchip.unassigned{border-style:dashed;}
 .fwtabs{display:flex;gap:0;border-bottom:2px solid var(--line);margin-top:0;}
 .fwtab{background:none;border:none;border-bottom:3px solid transparent;margin-bottom:-2px;padding:9px 18px;font-family:inherit;font-size:13.5px;font-weight:700;color:var(--muted);cursor:pointer;}
 .fwtab span{font-weight:400;font-size:11.5px;margin-left:4px;}
@@ -80,7 +77,6 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .dvcount{font-size:11.5px;font-weight:500;color:var(--muted);margin-left:6px;}
 .dvcheck{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;margin:2px 14px 8px 0;cursor:pointer;}
 .dvcheck input{width:auto !important;}
-.dvmethods{margin:0 0 6px;}
 .dvadd{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
 .dvadd input{flex:1;min-width:260px;width:auto;}
 .dvno{width:52px !important;padding:4px 6px;}
@@ -91,7 +87,6 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .dvkey span{font-family:var(--mono);}
 .dvquotesum{font-size:13px;padding:9px 0;}
 .dvquotesum b{font-family:var(--mono);}
-.dvlink{text-decoration:none;font-weight:700;}
 .dvupload{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;}
 .dvupload select{width:auto !important;}
 .dvupload input[type=file]{width:auto !important;}
@@ -105,7 +100,6 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .dvsim.ok{color:#0F766E;background:#E3F5F2;}
 .dvsim.mid{color:#B45309;background:#FEF3E2;}
 .dvsim.none{color:var(--muted);}
-.dvqfile{font-size:12.5px;margin-top:6px;display:flex;align-items:center;gap:8px;}
 .dvbulkbar{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
 @media(max-width:900px){.dvbulkbar{grid-template-columns:1fr;}}
 .dvbulkitem{background:var(--card);border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;font-size:12.5px;}
@@ -117,8 +111,6 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .dvqlines{margin-top:8px;}
 .dvprev{font-size:12px;background:#F6F8FC;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:8px;line-height:1.7;}
 .dvplanned{color:var(--muted);font-weight:500;}
-.dvreports{display:flex;gap:6px 18px;align-items:center;min-height:40px;}
-.dvreports .dvcheck{margin:0;font-size:13.5px;}
 .dvdue{font-size:14px;padding:9px 0;}
 .dvdue b{color:var(--danger);}
 .dvstatusrow select{color:var(--danger);font-weight:700;}
@@ -189,6 +181,8 @@ table.qtable tr:hover td{background:#FAFBFD;}
 .imgs{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;justify-content:center;text-align:center;}
 .customHtmlItem{position:relative;width:100%;margin-bottom:16px;text-align:left;}
 .dataTitle{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:8px;}
+.minilabel{display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:6px;}
+.minihint{font-size:11px;color:var(--muted);margin-top:5px;}
 table.dataTable{border-collapse:collapse;width:100%;font-size:12.5px;margin-bottom:4px;}
 table.dataTable th,table.dataTable td{border:1px solid var(--line);padding:6px 10px;text-align:center;}
 table.dataTable th{background:#F7F9FC;font-weight:700;color:var(--ink);}
@@ -288,7 +282,6 @@ table.dataTable td{color:#333B4D;}
     <div class="brand"><h1>그릿마인드랩 문제은행 관리자</h1><div class="sub">전체 <span id="totalCount">0</span>문항</div></div>
     <div class="topbtns">
       <span class="userTag" id="userEmailTag"></span>
-      <button class="btn ghost small" id="seedImportBtn" style="display:none;">초기 데이터 가져오기</button>
       <button class="btn ghost qonly" id="openBatch">일괄 붙여넣기</button>
       <button class="btn ghost qonly" id="openExplain">해설 일괄 입력</button>
       <button class="btn primary qonly" id="openSingle">＋ 문제 추가</button>
@@ -412,11 +405,11 @@ table.dataTable td{color:#333B4D;}
         <div class="imgs" id="imgsBox"></div>
         <div id="customImgHtmlBox"></div>
         <div id="detailImageAddBox" style="display:none;margin-bottom:16px;padding:12px;border:1.5px dashed var(--line);border-radius:10px;background:#F9FAFC;">
-          <label style="display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:6px;">＋ 이미지 추가 — 끌어다 놓거나 파일 선택</label>
+          <label class="minilabel">＋ 이미지 추가 — 끌어다 놓거나 파일 선택</label>
           <input type="file" id="detailImageFileInput" accept="image/*" multiple>
           <div id="detailImageFileStatus" style="font-size:11px;color:var(--muted);margin-top:6px;"></div>
           <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);">
-            <label style="display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:6px;">HTML 코드로 이미지 넣기</label>
+            <label class="minilabel">HTML 코드로 이미지 넣기</label>
             <div style="display:flex;gap:8px;">
               <input type="text" id="detailHtmlImageInput" placeholder='&lt;img src="..."&gt; 형태의 HTML 코드를 붙여넣으세요' style="flex:1;font-size:12.5px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;font-family:var(--mono);">
               <button type="button" class="btn small ghost" id="detailAddHtmlImage" style="flex-shrink:0;">추가</button>
@@ -458,9 +451,9 @@ table.dataTable td{color:#333B4D;}
     <div class="formrow"><label>지문/자료 (선택)</label><textarea id="f_passage" style="min-height:90px;"></textarea></div>
     <div class="formrow"><label>이미지 (파일 첨부, 여러 개 가능)</label>
       <input type="file" id="f_imageFileInput" accept="image/*" multiple>
-      <div id="f_imageFileStatus" style="font-size:11px;color:var(--muted);margin-top:5px;">사진을 선택하면 자동으로 크기를 줄여서 문제 데이터에 바로 저장돼요. 외부 서비스나 링크가 필요 없어요.</div>
+      <div id="f_imageFileStatus" class="minihint">사진을 선택하면 자동으로 크기를 줄여서 문제 데이터에 바로 저장돼요. 외부 서비스나 링크가 필요 없어요.</div>
       <div style="margin-top:10px;">
-        <label style="display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:6px;">HTML 코드로 이미지 넣기</label>
+        <label class="minilabel">HTML 코드로 이미지 넣기</label>
         <div style="display:flex;gap:8px;">
           <input type="text" id="f_htmlImageInput" placeholder='&lt;img src="..."&gt; 형태의 HTML 코드를 붙여넣으세요' style="flex:1;font-family:var(--mono);font-size:12.5px;">
           <button type="button" class="btn small ghost" id="f_addHtmlImage" style="flex-shrink:0;">추가</button>
@@ -472,7 +465,7 @@ table.dataTable td{color:#333B4D;}
           <input type="text" id="f_imageLinkInput" placeholder="https://drive.google.com/file/d/...">
           <button type="button" class="btn small ghost" id="f_addImageLink" style="flex-shrink:0;">추가</button>
         </div>
-        <div style="font-size:11px;color:var(--muted);margin-top:5px;">※ 드라이브 링크를 쓰실 경우, 파일 공유 설정을 "링크가 있는 모든 사용자 - 뷰어"로 해두셔야 이미지가 보여요.</div>
+        <div class="minihint">※ 드라이브 링크를 쓰실 경우, 파일 공유 설정을 "링크가 있는 모든 사용자 - 뷰어"로 해두셔야 이미지가 보여요.</div>
       </details>
       <div class="thumbrow" id="f_imgPreview" style="flex-direction:column;align-items:flex-start;margin-top:8px;"></div>
     </div>
@@ -698,6 +691,6 @@ table.dataTable td{color:#333B4D;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="./app.js?v=20261212-round2"></script>
+<script type="module" src="./app.js?v=20261212-clean"></script>
 </body>
 </html>

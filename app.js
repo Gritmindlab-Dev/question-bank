@@ -2,7 +2,7 @@ import { SIM_THRESHOLD, questionSimilarity, bestDuplicate } from "./duplicate-ch
 import { mergePatches, contentDifferences } from "./duplicate-merge.mjs";
 import { firebaseConfig } from "./firebase-config.js";
 import { splitOcrExam } from "./ocr-split.mjs?v=20261210";
-import { initDelivery } from "./delivery.js?v=20261212-round2";
+import { initDelivery } from "./delivery.js?v=20261212-clean";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
@@ -102,7 +102,7 @@ let currentList = [];
 let detailIdx = 0;
 let selectedIds = new Set();
 
-// ---------- auth ----------
+// ---------- 로그인 ----------
 const loginOverlay = document.getElementById("loginOverlay");
 const appRoot = document.getElementById("appRoot");
 const loginError = document.getElementById("loginError");
@@ -135,7 +135,7 @@ onAuthStateChanged(auth, (user)=>{
   }
 });
 
-// ---------- firestore live sync ----------
+// ---------- 문항 데이터 (Firestore 실시간 동기화, 중복 검사, ID) ----------
 let unsub = null;
 function startListening(){
   if(unsub) return;
@@ -322,7 +322,7 @@ function toViewableImageUrl(url){
   return url;
 }
 
-// ---- table/chart data (comma or tab separated, first row = header) ----
+// ---------- 표, 그래프 데이터 (쉼표나 탭 구분, 첫 줄은 머리글) ----------
 function parseGridData(raw){
   const lines = (raw||"").trim().split("\n").map(l=>l.trim()).filter(l=>l);
   if(lines.length===0) return null;
@@ -589,25 +589,7 @@ async function mergeUsageIntoExisting(targetId, usageEntries){
   return true;
 }
 
-// ---------- one-time seed import ----------
-document.getElementById("seedImportBtn").addEventListener("click", async ()=>{
-  if(!confirm("초기 시드 문제(50문항)를 불러올까요? 이미 있는 ID는 건너뜁니다.")) return;
-  const res = await fetch("./seed-questions.json");
-  const seed = await res.json();
-  let count = 0;
-  for(const q of seed){
-    const existing = await getDoc(doc(db, QUESTIONS_COL, q.id));
-    if(existing.exists()) continue;
-    await setDoc(doc(db, QUESTIONS_COL, q.id), {
-      ...q, images: q.images||[], answer:"", difficulty:"미정", version:1, history:[],
-      deleted:false, createdAt: Date.now(), updatedAt: Date.now()
-    });
-    count++;
-  }
-  alert(count + "개 문항을 가져왔습니다.");
-});
-
-// ---------- rendering (table / detail) ----------
+// ---------- 문제 목록 (통계, 필터, 표) ----------
 function renderStats(){
   const curDomain = document.getElementById("domainFilter").value;
   if(curDomain.startsWith("old:")) setFrameworkTab("old");
@@ -649,7 +631,6 @@ function renderStats(){
     });
   });
   document.getElementById("totalCount").textContent = allQuestions.length;
-  document.getElementById("seedImportBtn").style.display = allQuestions.length ? "none" : "";
 
   const idListEl = document.getElementById("existingQIdList");
   if(idListEl){
@@ -874,7 +855,7 @@ document.getElementById("searchApplyBtn").addEventListener("click", renderTable)
 document.getElementById("domainFilter").addEventListener("change", renderTable);
 document.getElementById("searchBox").addEventListener("keydown", (e)=>{ if(e.key==="Enter") renderTable(); });
 
-// ---------- view toggle ----------
+// ---------- 화면 전환 (목록, 상세보기, 납품 관리) ----------
 function setMainView(name){
   // name: "list" | "detail" | "delivery"
   document.getElementById("listView").style.display = name==="list" ? "block" : "none";
@@ -925,7 +906,7 @@ function selectedInListOrder(){
   return [...visible, ...rest];
 }
 
-// ---------- 글자 인식(OCR): 그림으로만 된 PDF(인쇄로 만든 PDF·스캔본)용 ----------
+// ---------- 글자 인식(OCR): 그림으로만 된 PDF(인쇄로 만든 PDF, 스캔본)용 ----------
 const TESS = {
   script: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js",
   workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
@@ -946,7 +927,7 @@ async function ocrPdfText(file, onProgress){
   const n = pdf.numPages;
   onProgress && onProgress("글자 인식 도구 준비 중…");
   const scheduler = window.Tesseract.createScheduler();
-  const workers = await Promise.all([0,1].map(async ()=>{
+  await Promise.all([0,1].map(async ()=>{
     const w = await window.Tesseract.createWorker("kor", 1, { workerPath: TESS.workerPath, corePath: TESS.corePath, langPath: TESS.langPath });
     await w.setParameters({ tessedit_pageseg_mode: "6" });
     scheduler.addWorker(w); return w;
@@ -1009,7 +990,6 @@ const delivery = initDelivery({
       return { no: item.examQuestionNumber || (i+1), item, q: best.q, sim: best.sim, ocr };
     });
   },
-  extractPdfText: (file)=>extractPdfText(file),
   // 글자가 없는 PDF(이미지 견적서 등)는 글자 인식까지 해서 글을 돌려줌
   readPdfText: async (file, onProgress)=>{
     const text = await extractPdfText(file);
@@ -1036,6 +1016,7 @@ const delivery = initDelivery({
   },
   onChange: ()=>{ try{ renderStats(); }catch(e){} }
 });
+// ---------- 상세보기 (문항 하나씩 보기, 편집) ----------
 function openDetailFor(id){
   currentList = getFiltered();
   const i = currentList.findIndex(q=>q.id===id);
@@ -1504,7 +1485,6 @@ document.getElementById("detailEditToggle").addEventListener("click", async ()=>
   }
 });
 
-// ---------- bulk edit modal ----------
 // ---------- HWPX(한글) 내보내기 ----------
 const overlayHwpx = document.getElementById("overlayHwpx");
 const closeHwpx = ()=>overlayHwpx.classList.remove("open");
@@ -1570,6 +1550,7 @@ document.getElementById("runHwpx").addEventListener("click", async ()=>{
   }finally{ btn.disabled = false; }
 });
 
+// ---------- 일괄 편집 ----------
 const overlayBulk = document.getElementById("overlayBulk");
 document.getElementById("bulkEditBtn").addEventListener("click", ()=>{
   document.getElementById("bulkModalCount").textContent = selectedIds.size;
@@ -1630,7 +1611,7 @@ document.getElementById("applyBulk").addEventListener("click", async ()=>{
   setTimeout(()=>{ overlayBulk.classList.remove("open"); selectedIds.clear(); renderTable(); }, 900);
 });
 
-// ---------- 해설 일괄 입력 모달 ----------
+// ---------- 해설 일괄 입력 ----------
 const overlayExplain = document.getElementById("overlayExplain");
 document.getElementById("openExplain").addEventListener("click", ()=>{
   const distinctSources = [...new Set(allQuestions.map(q=>q.source).filter(Boolean))].sort();
@@ -1674,7 +1655,7 @@ document.getElementById("applyExplain").addEventListener("click", async ()=>{
   resBox.innerHTML = html;
 });
 
-// ---------- single add/edit modal ----------
+// ---------- 문제 추가, 수정 창 ----------
 const overlaySingle = document.getElementById("overlaySingle");
 let editingId = null;
 let pendingImages = [];
@@ -2007,7 +1988,7 @@ document.getElementById("checkAndUpload").addEventListener("click", async ()=>{
   } finally { button.disabled = false; }
 });
 
-// ---------- file upload: auto-extract text from PDF/DOCX ----------
+// ---------- 파일 올리기: PDF, DOCX에서 글자 뽑기 ----------
 if(window.pdfjsLib){
   window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 }
@@ -2188,7 +2169,7 @@ function setBatchCreatedDateFromFile(dates){
   }
 }
 
-// ---------- batch modal ----------
+// ---------- 일괄 붙여넣기 (시험지 자동 인식) ----------
 const overlayBatch = document.getElementById("overlayBatch");
 const TEMPLATE = "[영역] 의사소통능력\n[출처] \n[유형] 미정\n[세부유형] \n[문제] \n[지문] \n[보기]\n1) \n2) \n3) \n4) \n5) \n[정답] \n[난이도] 미정\n=====\n";
 let batchMode = "auto";

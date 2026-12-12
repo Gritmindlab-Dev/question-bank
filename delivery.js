@@ -31,10 +31,9 @@ export function blankDelivery() {
     examTitle: "", framework: "old", edition: "기본형", mode: "OMR", copies: "", applicants: "", questionCount: "", examType: "", contactAddress: "",
     orderDate: today(), deliveryDate: "", examPlannedDate: "", examDate: "", timeLimit: "",
     items: [],
-    explanation: { included: true, methods: ["해설지(PDF/한글)"], date: "", link: "", note: "" },
+    explanation: { included: true, methods: ["해설지(PDF/한글)"], date: "" },
     reports: { student: false, school: false, sent: false, sentDate: "", dueDate: "" },
-    files: { examLink: "", answerLink: "", etcLink: "" },
-    quote: { link: "", date: "", bizType: "과세", supply: "", vat: "", total: "", lines: [] },
+    quote: { date: "", bizType: "과세", supply: "", vat: "", total: "", lines: [] },
     attachments: [],
     amount: "", status: "접수", memo: ""
   };
@@ -271,15 +270,16 @@ export function nextRoundTitle(t) {
 export function copyDelivery(src, todayStr = today()) {
   const c = JSON.parse(JSON.stringify(src));
   const b = blankDelivery();
-  return { ...b, ...c,
+  const out = { ...b, ...c,
     id: "", examTitle: nextRoundTitle(c.examTitle),
     orderDate: todayStr, deliveryDate: "", examPlannedDate: "", examDate: "",
     items: [], attachments: [], status: "접수", memo: "",
-    explanation: { ...b.explanation, ...(c.explanation || {}), date: "", link: "", note: "" },
+    explanation: { ...b.explanation, ...(c.explanation || {}), date: "" },
     reports: { ...b.reports, student: !!(c.reports || {}).student, school: !!(c.reports || {}).school },
-    files: { ...b.files },
-    quote: { ...b.quote, ...(c.quote || {}), link: "" },
+    quote: { ...b.quote, ...(c.quote || {}) },
     copiedFrom: c.id || "" };
+  delete out.files; delete out.quote.link; delete out.explanation.link; delete out.explanation.note;
+  return out;
 }
 
 // 예전 링크 칸, 해설 메모를 메모 하나로 옮김 (내용은 지우지 않고 메모에 붙임)
@@ -290,9 +290,9 @@ export function linksToMemo(d) {
   const memo = String(d.memo || "");
   const add = parts.filter(([, v]) => !memo.includes(v)).map(([k, v]) => k + ": " + v);
   if (add.length) d.memo = (memo ? memo.replace(/\s+$/, "") + "\n" : "") + add.join("\n");
-  if (d.quote) d.quote.link = "";
-  if (d.explanation) { d.explanation.link = ""; d.explanation.note = ""; }
-  d.files = { examLink: "", answerLink: "", etcLink: "" };
+  if (d.quote) delete d.quote.link;
+  if (d.explanation) { delete d.explanation.link; delete d.explanation.note; }
+  delete d.files;
   return d;
 }
 
@@ -475,7 +475,6 @@ export function initDelivery(ctx) {
   }
   function updateSelCount() {
     [...selected].forEach(id => { if (!deliveries.find(d => d.id === id)) selected.delete(id); });
-    const b = $("dvExportSel"); if (b) b.textContent = "선택 내보내기 (" + selected.size + ")";
     renderSelBar();
   }
 
@@ -521,7 +520,6 @@ export function initDelivery(ctx) {
     editing = { ...blankDelivery(), ...editing,
       explanation: { ...blankDelivery().explanation, ...(editing.explanation || {}) },
       reports: { ...blankDelivery().reports, ...(editing.reports || {}) },
-      files: { ...blankDelivery().files, ...(editing.files || {}) },
       quote: { ...blankDelivery().quote, ...(editing.quote || {}) },
       attachments: editing.attachments || [] };
     linksToMemo(editing);
@@ -1001,7 +999,7 @@ export function initDelivery(ctx) {
   // 견적서 PDF를 읽어 납품 기록(d)에 채우기. 채운 내용 설명을 돌려줌 (못 읽으면 null)
   async function applyQuoteFile(d, file, onProgress) {
     let q;
-    try { q = parseQuoteText(await (ctx.readPdfText ? ctx.readPdfText(file, onProgress) : ctx.extractPdfText(file))); } catch (e) { console.error(e); return null; }
+    try { q = parseQuoteText(await ctx.readPdfText(file, onProgress)); } catch (e) { console.error(e); return null; }
     if (q.supply === "" && !q.date && !q.school) return null;
     d.quote = calcQuote({ ...d.quote, date: q.date || d.quote.date, bizType: q.bizType, supply: q.supply !== "" ? q.supply : d.quote.supply, lines: q.lines.length ? q.lines : (d.quote.lines || []) });
     if (q.school) d.school = q.school;
@@ -1022,23 +1020,6 @@ export function initDelivery(ctx) {
     if (cnote) parts.push("담당자 " + (d.contactName || d.contactPhone));
     if (q.total !== "" && q.total !== d.quote.total) parts.push("(견적서 총계 " + won(q.total) + "와 계산이 달라요. 확인해 주세요)");
     return parts.join(", ");
-  }
-
-  // (예전 방식) 견적서 PDF를 읽어 견적 칸 채우기
-  async function fillQuoteFromPdf(file) {
-    try {
-      const q = parseQuoteText(await ctx.extractPdfText(file));
-      if (q.supply === "" && !q.date) { msg("견적서는 첨부했어요. 다만 금액을 읽지 못해서 견적 칸은 직접 입력해 주세요.", true); return; }
-      const d = editing;
-      d.quote = calcQuote({ ...d.quote, date: q.date || d.quote.date, bizType: q.bizType, supply: q.supply !== "" ? q.supply : d.quote.supply });
-      if ((!d.school || d.school.startsWith("저장 테스트")) && q.school) d.school = q.school;
-      if (!d.examTitle && q.title) d.examTitle = q.title;
-      if ((d.copies === "" || d.copies == null) && q.copies) d.copies = q.copies;
-      const filled = ["견적일 " + (q.date || "-"), q.bizType, "공급가액 " + won(q.supply), "부가세 " + won(q.vat), "합계 " + won(d.quote.total)];
-      if (q.total !== "" && q.total !== d.quote.total) filled.push("(견적서 총계 " + won(q.total) + "와 계산이 달라요. 확인해 주세요)");
-      await save();
-      msg("견적서를 읽어 채웠어요: " + filled.join(", ") + (q.copies ? ", " + q.copies + "부" : ""));
-    } catch (e) { console.error(e); msg("견적서는 첨부했지만 내용을 읽지 못했어요: " + friendlyError(e), true); }
   }
 
   // ---------- 첨부 파일 ----------
