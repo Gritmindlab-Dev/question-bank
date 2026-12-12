@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import * as duplicate from './duplicate-check.mjs';
 import * as merging from './duplicate-merge.mjs';
+import * as areas from './areas.mjs';
+import * as parser from './exam-parser.mjs';
 
 function harness(){
   const elements = new Map();
@@ -14,7 +16,8 @@ function harness(){
     return elements.get(id);
   }
   const state={rows:[],writes:[],failRead:false,failWriteAt:0};
-  const context=vm.createContext({...duplicate, ...merging, console, window:{}, setTimeout(fn){fn();}, alert(){},confirm:()=>true,crypto:{randomUUID:()=> 'test-token'},
+  const fileReaders={ymd:d=>d.toISOString().slice(0,10),todayStr:()=>new Date().toISOString().slice(0,10),getFileModifiedDates:async()=>({saved:'',inner:''}),ocrPdfText:async()=>'',extractPdfText:async()=>'',extractDocxText:async()=>''};
+  const context=vm.createContext({...duplicate, ...merging, ...areas, ...parser, ...fileReaders, console, window:{}, setTimeout(fn){fn();}, alert(){},confirm:()=>true,crypto:{randomUUID:()=> 'test-token'},
     firebaseConfig:{},initializeApp:()=>({}),getAuth:()=>({}),getFirestore:()=>({}),onAuthStateChanged(){},
     initDelivery:()=>({start(){},stop(){},show(){},newFromQuestions(){},confirmLeave:()=>true}),deleteDoc:async()=>{},updateDoc:async()=>{},onSnapshot:()=>()=>{},getDoc:async()=>({exists:()=>false}),
     collection:()=>({}),doc:(_db,_col,id)=>id,
