@@ -120,3 +120,12 @@ test('이미지 견적서 글자 인식 결과도 읽음 (14.000 같은 점 표�
   assert.equal(q.studentReport, true);
   assert.deepEqual(q.lines.map(l => [l.qty, l.unitPrice, l.amount]), [[18, 14000, 252000], [18, 5000, 90000]]);
 });
+
+test("링크 칸과 해설 메모를 메모로 옮김", async () => {
+  const { linksToMemo } = await import("./delivery.js");
+  const d = { memo: "기존 메모", quote: { link: "https://q" }, explanation: { link: "https://e", note: "영상 오픈" }, files: { examLink: "", answerLink: "https://a", etcLink: "" } };
+  linksToMemo(d);
+  assert.equal(d.memo, "기존 메모\n견적서 링크: https://q\n해설 링크: https://e\n해설: 영상 오픈\n정답 및 해설 링크: https://a");
+  assert.equal(d.quote.link, ""); assert.equal(d.explanation.note, ""); assert.equal(d.files.answerLink, "");
+  linksToMemo(d); assert.equal(d.memo.split("\n").length, 5);
+});
