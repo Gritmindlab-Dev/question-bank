@@ -320,7 +320,7 @@ export function initDelivery(ctx) {
   let unsub = null;
   let editing = null;      // 편집 중인 납품 (복사본)
   let editingIsNew = false;
-  // ---------- 체크한 납품으로 다음 회차 만들기 ----------
+  // ---------- 체크한 납품으로 납품견적 복사하기 ----------
   function renderSelBar() {
     const bar = $("dvSelBar"); if (!bar) return;
     const list = [...selected].map(id => deliveries.find(d => d.id === id)).filter(Boolean);
@@ -330,7 +330,7 @@ export function initDelivery(ctx) {
     bar.innerHTML = '<span class="dvselinfo">' + (one
         ? '<b>' + esc(one.id) + '</b> ' + esc(one.school || "") + ' ' + esc(one.examTitle || "") + ' 선택됨'
         : '<b>' + list.length + '건</b> 선택됨') + '</span>' +
-      '<button class="btn small primary" type="button" id="dvNextRound"' + (one ? '' : ' disabled title="한 건만 선택하면 쓸 수 있어요"') + '>다음 회차 만들기</button>' +
+      '<button class="btn small primary" type="button" id="dvNextRound"' + (one ? '' : ' disabled title="한 건만 선택하면 쓸 수 있어요"') + '>납품견적 복사하기</button>' +
       '<button class="btn small ghost" type="button" id="dvSelExport">엑셀 내보내기</button>' +
       '<button class="btn small ghost" type="button" id="dvSelClear">선택 해제</button>';
     if (one) $("dvNextRound").addEventListener("click", () => openNextRound(one));
@@ -348,7 +348,7 @@ export function initDelivery(ctx) {
       ["부수, 응시 인원", (src.copies || "-") + "부, " + (src.applicants || "-") + "명"],
       ["문항 수, 시험 시간", (questionCountOf(src) || "-") + "문항, " + (src.timeLimit || "-") + "분"]];
     ov.innerHTML = '<div class="modal"><button type="button" class="modalCloseX" data-close aria-label="닫기">×</button>' +
-      '<h2>다음 회차 만들기</h2><div class="modalsub"><b>' + esc(src.id) + '</b> ' + esc(src.school || "") + ' ' + esc(src.examTitle || "") + '을(를) 바탕으로 새 납품을 만들어요.</div>' +
+      '<h2>납품견적 복사하기</h2><div class="modalsub"><b>' + esc(src.id) + '</b> ' + esc(src.school || "") + ' ' + esc(src.examTitle || "") + '을(를) 바탕으로 새 납품을 만들어요.</div>' +
       '<div class="dvround"><div class="dvroundh">그대로 가져와요</div>' + keep.map(([k, v]) => '<div class="dvroundrow"><span>' + esc(k) + '</span><b>' + esc(v || "-") + '</b></div>').join("") + '</div>' +
       '<div class="dvround"><div class="dvroundh">새로 적어요</div>' +
         '<div class="formrow"><label>시험명</label><input type="text" id="dvRoundTitle" value="' + esc(c.examTitle) + '"></div>' +
