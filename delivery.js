@@ -1244,8 +1244,10 @@ export function initDelivery(ctx) {
   $("dvExportAll").addEventListener("click", () => exportXlsx("all"));
   $("dvExportSel").addEventListener("click", () => exportXlsx("selected"));
   $("dvTemplateBtn").addEventListener("click", downloadTemplate);
-  $("dvQuoteImport").addEventListener("change", (e) => { const f = Array.from(e.target.files || []); if (f.length) quoteImport(f); });
-  makeDropZone($("dvQuoteDrop"), (files) => quoteImport(files), /\.pdf$/i);
+  $("dvQuoteImport").addEventListener("change", (e) => { const f = Array.from(e.target.files || []); if (f.length) { $("dvQuoteDrop").hidden = true; quoteImport(f); } });
+  makeDropZone($("dvQuoteDrop"), (files) => { $("dvQuoteDrop").hidden = true; quoteImport(files); }, /\.pdf$/i);
+  $("dvQuoteToggle").addEventListener("click", () => { $("dvQuoteDrop").hidden = !$("dvQuoteDrop").hidden; });
+  $("dvQuoteClose").addEventListener("click", () => { $("dvQuoteDrop").hidden = true; });
   makeDropZone($("dvBulkExamFiles") && $("dvBulkExamFiles").closest(".dvbulkitem"), (files) => bulkExamImport(files), /\.(pdf|docx)$/i);
   makeDropZone($("dvCsvFile") && $("dvCsvFile").closest(".dvbulkitem"), (files) => csvImport(files[0]), /\.(xlsx|xls|csv)$/i);
   // 놓을 곳 밖에 떨어뜨려도 브라우저가 파일을 열어 버리지 않게
