@@ -109,3 +109,14 @@ test('견적서 규칙: 응시 인원 = 부수, 시험 시간 = 50제 + 10분 (�
   const q = parseQuoteText('견적명A고 NCS모의고사 30제공급자\n모의고사NCS모의고사기본50제18부14,000)252,000)\n소계252,000)');
   assert.equal(q.questionCount, 30);
 });
+
+test('이미지 견적서 글자 인식 결과도 읽음 (14.000 같은 점 표기 포함)', async () => {
+  const fs = await import('node:fs');
+  const { parseQuoteText } = await import('./delivery.js');
+  const q = parseQuoteText(fs.readFileSync(new URL('./tests/quote-ocr-sample.txt', import.meta.url), 'utf8'));
+  assert.equal(q.school, '군산기계공업고등학교');
+  assert.equal(q.date, '2026-10-30');
+  assert.deepEqual([q.supply, q.vat, q.total, q.bizType, q.copies, q.questionCount], [342000, 34200, 376200, '과세', 18, 50]);
+  assert.equal(q.studentReport, true);
+  assert.deepEqual(q.lines.map(l => [l.qty, l.unitPrice, l.amount]), [[18, 14000, 252000], [18, 5000, 90000]]);
+});

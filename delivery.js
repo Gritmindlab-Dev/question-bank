@@ -28,7 +28,7 @@ const today = () => ymd(new Date());
 export function blankDelivery() {
   return {
     id: "", school: "", target: "", contactName: "", contactPhone: "", contactEmail: "",
-    examTitle: "", framework: "old", edition: "기본형", mode: "OMR", copies: "", applicants: "", questionCount: "", examType: "",
+    examTitle: "", framework: "old", edition: "기본형", mode: "OMR", copies: "", applicants: "", questionCount: "", examType: "", contactAddress: "",
     orderDate: today(), deliveryDate: "", examPlannedDate: "", examDate: "", timeLimit: "",
     items: [],
     explanation: { included: true, methods: ["해설지(PDF/한글)"], date: "", link: "", note: "" },
@@ -41,8 +41,8 @@ export function blankDelivery() {
 }
 
 // ---------- 첨부 파일 (Firestore에 나눠 저장: deliveries/{id}/files/{fileId}_{n}) ----------
-export const FILE_KINDS = ["견적서", "시험지", "정답 및 해설", "기타"];
-export const MAX_FILE_MB = 20;
+export const FILE_KINDS = ["견적서", "시험지", "정답 및 해설", "학생용 결과보고서", "학교용 결과보고서", "기타"];
+export const MAX_FILE_MB = 50;
 const CHUNK = 700 * 1024; // base64 글자 수 기준 (문서 1개 1MB 제한 아래)
 export function splitChunks(str, size = CHUNK) {
   const out = [];
@@ -143,7 +143,7 @@ export function parseQuoteText(text) {
   q.schoolReport = /학교용\s*보고서|학교용[^\n]*보고서|보고서[^\n]*학교용/.test(t);
   // 견적 항목: "…항목… 18 부 14,000) 252,000)" → {name, qty, unit, unitPrice, amount}
   q.lines = t.split("\n").map(l => {
-    const m = l.match(/^(.*?)(\d[\d,]*)\s*(부|명|개|회|식|권|건|시간|과목|세트|부수)\s*[\\₩]?\s*([\d,]+)\)?\s*[\\₩]?\s*([\d,]+)\)?\s*$/);
+    const m = l.match(/^(.*?)(\d[\d,]*)\s*(부|명|개|회|식|권|건|시간|과목|세트|부수)\s*[\\₩]?\s*([\d][\d,.]*)\)?\s*[\\₩]?\s*([\d][\d,.]*)\)?\s*$/);
     if (!m) return null;
     const qty = num(m[2]), unitPrice = num(m[4]), amount = num(m[5]);
     if (!qty || !unitPrice || qty * unitPrice !== amount) return null;
@@ -188,7 +188,7 @@ export function answerKeyText(items, getQ) {
   }).join("  ");
 }
 
-export const CSV_HEAD = ["납품번호", "학교 및 기관", "대상", "시험명", "시험유형", "체계", "형태", "시험방식", "문항수", "납품부수", "응시인원", "발주일", "발송일", "응시예정일", "응시일", "해설", "해설방식", "해설제공일", "해설링크", "학생용보고서", "학교용보고서", "보고서발송예정일", "보고서발송일", "상태", "견적일", "사업자구분", "공급가액", "부가세", "합계", "견적단가", "견적서링크", "담당자", "연락처", "문항구성(번호-ID)", "첨부파일", "메모"];
+export const CSV_HEAD = ["납품번호", "학교 및 기관", "대상", "시험명", "시험유형", "체계", "형태", "시험방식", "문항수", "납품부수", "응시인원", "발주일", "발송일", "응시예정일", "응시일", "해설", "해설방식", "해설제공일", "해설링크", "학생용보고서", "학교용보고서", "보고서발송예정일", "보고서발송일", "상태", "견적일", "사업자구분", "공급가액", "부가세", "합계", "견적단가", "견적서링크", "담당자", "연락처", "이메일", "배송주소", "문항구성(번호-ID)", "첨부파일", "메모"];
 
 // CSV 한 줄씩 나누기 (따옴표·줄바꿈 포함 칸 처리, 맨 앞 BOM 제거)
 export function parseCsv(text) {
@@ -252,6 +252,7 @@ export function csvRecordToDelivery(rec, before) {
   set("공급가액", v => d.quote.supply = Number(v.replace(/[^\d.]/g, "")) || "");
   set("견적서링크", v => d.quote.link = v);
   set("담당자", v => d.contactName = v); set("연락처", v => d.contactPhone = v);
+  set("이메일", v => d.contactEmail = v); set("배송주소", v => d.contactAddress = v);
   set("메모", v => d.memo = v);
   set("문항구성(번호-ID)", v => {
     d.items = v.split(/\s+/).map(t => t.match(/^(\d+)\s*-\s*(.+)$/)).filter(Boolean).map(m => ({ no: parseInt(m[1], 10), qid: m[2].trim().toUpperCase() }));
@@ -478,6 +479,7 @@ export function initDelivery(ctx) {
         field("대상 (학년, 과정)", "target", { placeholder: "예: 3학년 전기과" }) +
         '<div class="formgrid2">' + field("담당자", "contactName") + field("연락처", "contactPhone") + '</div>' +
         field("이메일", "contactEmail") +
+        field("배송 주소", "contactAddress", { placeholder: "예: 전북 군산시 ○○로 00, ○○고등학교 교무실 (받는 분)" }) +
         '<div class="dvcontactbar"><button type="button" class="btn small ghost" id="dvLoadContact">담당자 불러오기</button><span class="dvcount" id="dvContactNote"></span></div>' +
       '</section>' +
 
@@ -560,7 +562,7 @@ export function initDelivery(ctx) {
           renderItems();
           const note = fillContact(editing, false);
           if (note) {
-            ["contactName", "contactPhone", "contactEmail", "target"].forEach(f => { const x = document.querySelector('[data-k="' + f + '"]'); if (x) x.value = editing[f] || ""; });
+            ["contactName", "contactPhone", "contactEmail", "contactAddress", "target"].forEach(f => { const x = document.querySelector('[data-k="' + f + '"]'); if (x) x.value = editing[f] || ""; });
             $("dvContactNote").textContent = note;
           }
         }
@@ -600,11 +602,11 @@ export function initDelivery(ctx) {
     $("dvRenumber").addEventListener("click", () => { editing.items.forEach((it, i) => it.no = i + 1); renderItems(); });
     $("dvMakeExam").addEventListener("click", makeExam);
     $("dvLoadContact").addEventListener("click", () => {
-      const has = editing.contactName || editing.contactPhone || editing.contactEmail;
+      const has = editing.contactName || editing.contactPhone || editing.contactEmail || editing.contactAddress;
       if (!lastContactFor(editing.school, editing.id)) { $("dvContactNote").textContent = editing.school ? "이 학교로 저장된 담당자가 아직 없어요. 한 번 입력해서 저장하면 다음부터 불러올 수 있어요." : "학교 및 기관명을 먼저 넣어 주세요."; return; }
       if (has && !confirm("지금 입력된 담당자를 지난 담당자 정보로 바꿀까요?")) return;
       const note = fillContact(editing, true);
-      ["contactName", "contactPhone", "contactEmail", "target"].forEach(f => { const x = document.querySelector('[data-k="' + f + '"]'); if (x) x.value = editing[f] || ""; });
+      ["contactName", "contactPhone", "contactEmail", "contactAddress", "target"].forEach(f => { const x = document.querySelector('[data-k="' + f + '"]'); if (x) x.value = editing[f] || ""; });
       $("dvContactNote").textContent = note;
     });
     $("dvExplainMethod").addEventListener("change", (e) => { editing.explanation.methods = [e.target.value]; editing.explanation.included = true; });
@@ -619,7 +621,7 @@ export function initDelivery(ctx) {
       const files = Array.from(e.target.files || []);
       const pdf = files.find(f => /\.pdf$/i.test(f.name));
       // 견적서를 먼저 읽어 학교·금액 등을 채운 뒤 저장·첨부
-      const filled = pdf ? await applyQuoteFile(editing, pdf) : null;
+      const filled = pdf ? await applyQuoteFile(editing, pdf, (t) => msg("견적서 " + t)) : null;
       if (filled) renderEditor();
       await uploadFiles(files, "견적서");
       if (filled) msg("견적서를 읽어 채웠어요: " + filled);
@@ -630,17 +632,17 @@ export function initDelivery(ctx) {
   function lastContactFor(school, exceptId) {
     const key = normSchool(school);
     if (!key) return null;
-    const hit = deliveries.filter(x => x.id !== exceptId && normSchool(x.school) === key && (x.contactName || x.contactPhone || x.contactEmail))
+    const hit = deliveries.filter(x => x.id !== exceptId && normSchool(x.school) === key && (x.contactName || x.contactPhone || x.contactEmail || x.contactAddress))
       .sort((a, b) => (b.orderDate || "").localeCompare(a.orderDate || "") || (b.updatedAt || 0) - (a.updatedAt || 0))[0];
-    return hit ? { contactName: hit.contactName || "", contactPhone: hit.contactPhone || "", contactEmail: hit.contactEmail || "", target: hit.target || "", from: hit.id } : null;
+    return hit ? { contactName: hit.contactName || "", contactPhone: hit.contactPhone || "", contactEmail: hit.contactEmail || "", contactAddress: hit.contactAddress || "", target: hit.target || "", from: hit.id } : null;
   }
   // 담당자 칸이 비어 있으면 지난 담당자로 채움 (force면 덮어씀). 채웠으면 설명 문구를 돌려줌
   function fillContact(d, force) {
     const c = lastContactFor(d.school, d.id);
     if (!c) return "";
-    const empty = !d.contactName && !d.contactPhone && !d.contactEmail;
+    const empty = !d.contactName && !d.contactPhone && !d.contactEmail && !d.contactAddress;
     if (!force && !empty) return "";
-    d.contactName = c.contactName; d.contactPhone = c.contactPhone; d.contactEmail = c.contactEmail;
+    d.contactName = c.contactName; d.contactPhone = c.contactPhone; d.contactEmail = c.contactEmail; d.contactAddress = c.contactAddress;
     if (!d.target && c.target) d.target = c.target;
     return "지난 납품(" + c.from + ")의 담당자를 불러왔어요: " + [c.contactName, c.contactPhone, c.contactEmail].filter(Boolean).join(", ");
   }
@@ -895,9 +897,9 @@ export function initDelivery(ctx) {
   }
 
   // 견적서 PDF를 읽어 납품 기록(d)에 채우기. 채운 내용 설명을 돌려줌 (못 읽으면 null)
-  async function applyQuoteFile(d, file) {
+  async function applyQuoteFile(d, file, onProgress) {
     let q;
-    try { q = parseQuoteText(await ctx.extractPdfText(file)); } catch (e) { console.error(e); return null; }
+    try { q = parseQuoteText(await (ctx.readPdfText ? ctx.readPdfText(file, onProgress) : ctx.extractPdfText(file))); } catch (e) { console.error(e); return null; }
     if (q.supply === "" && !q.date && !q.school) return null;
     d.quote = calcQuote({ ...d.quote, date: q.date || d.quote.date, bizType: q.bizType, supply: q.supply !== "" ? q.supply : d.quote.supply, lines: q.lines.length ? q.lines : (d.quote.lines || []) });
     if (q.school) d.school = q.school;
@@ -1064,7 +1066,7 @@ export function initDelivery(ctx) {
     for (const file of files) {
       try {
         const d = blankDelivery();
-        const filled = /\.pdf$/i.test(file.name) ? await applyQuoteFile(d, file) : null;
+        const filled = /\.pdf$/i.test(file.name) ? await applyQuoteFile(d, file, (t) => draw("견적서 읽는 중: " + file.name + " " + t)) : null;
         if (!d.school) d.school = file.name.replace(/\.[^.]+$/, "");
         d.status = "접수";
         d.id = nextDeliveryId(deliveries, d.orderDate);
@@ -1190,7 +1192,7 @@ export function initDelivery(ctx) {
     const n = (v) => v === "" || v == null ? "" : Number(v);
     return [d.id, d.school, d.target, d.examTitle, d.examType || "", d.framework === "new" ? "직업공통능력" : "(구)직업기초능력", d.edition, d.mode, questionCountOf(d) || "", n(d.copies), n(d.applicants),
       d.orderDate, d.deliveryDate, d.examPlannedDate || "", d.examDate, ex.included === false ? "X" : "O", (ex.methods || []).join("/"), ex.date, ex.link, rp.student ? "O" : "", rp.school ? "O" : "", reportDueDate(d), rp.sentDate,
-      d.status, q.date, q.bizType, n(q.supply), n(q.vat), totalAmount(d) || "", linesSummary(q.lines), q.link, d.contactName, d.contactPhone, (d.items || []).map(i => i.no + "-" + i.qid).join(" "), (d.attachments || []).map(f => "[" + f.kind + "] " + f.name).join(" / "), d.memo];
+      d.status, q.date, q.bizType, n(q.supply), n(q.vat), totalAmount(d) || "", linesSummary(q.lines), q.link, d.contactName, d.contactPhone, d.contactEmail || "", d.contactAddress || "", (d.items || []).map(i => i.no + "-" + i.qid).join(" "), (d.attachments || []).map(f => "[" + f.kind + "] " + f.name).join(" / "), d.memo];
   }
   async function downloadXlsx(name, rows) {
     const X = await loadXlsx();
