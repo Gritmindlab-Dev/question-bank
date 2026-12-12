@@ -129,3 +129,23 @@ test("링크 칸과 해설 메모를 메모로 옮김", async () => {
   assert.equal(d.quote.link, ""); assert.equal(d.explanation.note, ""); assert.equal(d.files.answerLink, "");
   linksToMemo(d); assert.equal(d.memo.split("\n").length, 5);
 });
+
+test("다음 회차 복사: 견적, 학교는 그대로, 문항, 일정, 파일은 비움", async () => {
+  const { copyDelivery, nextRoundTitle } = await import("./delivery.js");
+  assert.equal(nextRoundTitle("NCS 모의고사 1회"), "NCS 모의고사 2회");
+  assert.equal(nextRoundTitle("NCS 모의고사 2회차"), "NCS 모의고사 3회차");
+  assert.equal(nextRoundTitle("NCS모의고사"), "NCS모의고사 2회차");
+  const src = { id: "D2026-001", school: "A고", contactName: "김", copies: 18, applicants: 18, questionCount: 50, timeLimit: 60, examType: "의수문자기 50제",
+    examTitle: "A고 NCS모의고사", orderDate: "2026-10-30", examDate: "2026-12-09", deliveryDate: "2026-11-20", status: "응시 완료", memo: "m",
+    items: [{ no: 1, qid: "COM-0001" }], attachments: [{ kind: "견적서", name: "q.pdf" }],
+    reports: { student: true, school: false, sent: true, sentDate: "2026-12-29" }, explanation: { methods: ["해설지(PDF/한글)"], date: "2026-12-10" },
+    quote: { date: "2026-10-30", bizType: "과세", supply: 342000, vat: 34200, total: 376200, lines: [{ name: "모의고사", qty: 18, unit: 14000 }] } };
+  const c = copyDelivery(src, "2026-12-12");
+  assert.equal(c.id, ""); assert.equal(c.school, "A고"); assert.equal(c.copies, 18); assert.equal(c.examType, "의수문자기 50제");
+  assert.equal(c.quote.total, 376200); assert.equal(c.quote.lines.length, 1);
+  assert.equal(c.examTitle, "A고 NCS모의고사 2회차"); assert.equal(c.orderDate, "2026-12-12");
+  assert.equal(c.examDate, ""); assert.equal(c.deliveryDate, ""); assert.equal(c.status, "접수"); assert.equal(c.memo, "");
+  assert.deepEqual(c.items, []); assert.deepEqual(c.attachments, []);
+  assert.equal(c.reports.student, true); assert.equal(c.reports.sentDate, ""); assert.equal(c.explanation.date, "");
+  assert.equal(src.items.length, 1);
+});

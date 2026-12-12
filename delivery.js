@@ -262,6 +262,26 @@ export function csvRecordToDelivery(rec, before) {
   return d;
 }
 
+// 같은 학교 다음 회차: 견적, 학교, 담당자, 부수, 시험 조건은 그대로, 문항, 일정, 파일, 상태는 새로
+export function nextRoundTitle(t) {
+  t = String(t || "");
+  if (/(\d+)\s*회/.test(t)) return t.replace(/(\d+)(\s*회)/, (m, n, r) => (parseInt(n, 10) + 1) + r);
+  return t ? t + " 2회차" : "";
+}
+export function copyDelivery(src, todayStr = today()) {
+  const c = JSON.parse(JSON.stringify(src));
+  const b = blankDelivery();
+  return { ...b, ...c,
+    id: "", examTitle: nextRoundTitle(c.examTitle),
+    orderDate: todayStr, deliveryDate: "", examPlannedDate: "", examDate: "",
+    items: [], attachments: [], status: "접수", memo: "",
+    explanation: { ...b.explanation, ...(c.explanation || {}), date: "", link: "", note: "" },
+    reports: { ...b.reports, student: !!(c.reports || {}).student, school: !!(c.reports || {}).school },
+    files: { ...b.files },
+    quote: { ...b.quote, ...(c.quote || {}), link: "" },
+    copiedFrom: c.id || "" };
+}
+
 // 예전 링크 칸, 해설 메모를 메모 하나로 옮김 (내용은 지우지 않고 메모에 붙임)
 export function linksToMemo(d) {
   const ex = d.explanation || {}, q = d.quote || {}, f = d.files || {};
@@ -300,6 +320,11 @@ export function initDelivery(ctx) {
   let unsub = null;
   let editing = null;      // 편집 중인 납품 (복사본)
   let editingIsNew = false;
+  function copyToNew(src) {
+    if (!src) return;
+    openEditor(null, null, copyDelivery(src));
+    msg(src.id + "을(를) 복사했어요. 견적, 학교, 담당자, 부수, 시험 조건은 그대로예요. 시험 유형과 시험명을 확인하고 저장하세요. (문항, 일정, 첨부 파일은 비워 두었어요)");
+  }
 
   const $ = (id) => document.getElementById(id);
   const getQ = (qid) => ctx.getQuestions().find(q => q.id === qid);
@@ -365,7 +390,7 @@ export function initDelivery(ctx) {
     }
     const fmt = (v) => v ? esc(v.replace(/-/g, ".")) : '<span style="color:var(--muted)">-</span>';
     const allChecked = list.length && list.every(d => selected.has(d.id));
-    let html = '<table class="qtable dvtable"><thead><tr><th style="width:28px;"><input type="checkbox" id="dvSelAll"' + (allChecked ? " checked" : "") + '></th><th>발주일</th><th>발송일</th><th>응시일</th><th>학교 및 기관</th><th>시험명</th><th class="dvtypecol">시험 유형</th><th>문항</th><th>부수</th><th>견적</th><th>상태</th></tr></thead><tbody>';
+    let html = '<table class="qtable dvtable"><thead><tr><th style="width:28px;"><input type="checkbox" id="dvSelAll"' + (allChecked ? " checked" : "") + '></th><th>발주일</th><th>발송일</th><th>응시일</th><th>학교 및 기관</th><th>시험명</th><th class="dvtypecol">시험 유형</th><th>문항</th><th>부수</th><th>견적</th><th>상태</th><th></th></tr></thead><tbody>';
     list.forEach(d => {
       const ex = d.explanation || {};
       const files = (d.attachments || []).length;
@@ -380,12 +405,14 @@ export function initDelivery(ctx) {
         '<td class="datecell">' + (questionCountOf(d) || "-") + '</td>' +
         '<td class="datecell">' + (d.copies !== "" && d.copies != null ? Number(d.copies).toLocaleString() : "-") + '</td>' +
         '<td class="datecell">' + (totalAmount(d) ? won(totalAmount(d)) : '<span style="color:var(--muted)">-</span>') + '</td>' +
-        '<td>' + statusChip(d.status) + '</td></tr>';
+        '<td>' + statusChip(d.status) + '</td>' +
+        '<td class="dvcopycell"><button class="btn small ghost" type="button" data-dvcopy="' + esc(d.id) + '" title="같은 견적으로 다음 회차 만들기">복사</button></td></tr>';
     });
     html += '</tbody></table>';
     $("deliveryList").innerHTML = html;
     $("deliveryList").querySelectorAll("[data-dvid]").forEach(tr => tr.addEventListener("click", (e) => {
       if (e.target.closest(".dvselcell")) return;
+      if (e.target.closest("[data-dvcopy]")) { copyToNew(deliveries.find(d => d.id === e.target.closest("[data-dvcopy]").getAttribute("data-dvcopy"))); return; }
       openEditor(tr.getAttribute("data-dvid"));
     }));
     $("deliveryList").querySelectorAll("[data-dvsel]").forEach(cb => cb.addEventListener("change", () => {
@@ -435,10 +462,10 @@ export function initDelivery(ctx) {
   }
 
   // ---------- 편집 ----------
-  function openEditor(id, presetQids) {
+  function openEditor(id, presetQids, preset) {
     const found = id ? deliveries.find(d => d.id === id) : null;
     editingIsNew = !found;
-    editing = found ? JSON.parse(JSON.stringify(found)) : blankDelivery();
+    editing = found ? JSON.parse(JSON.stringify(found)) : (preset || blankDelivery());
     editing = { ...blankDelivery(), ...editing,
       explanation: { ...blankDelivery().explanation, ...(editing.explanation || {}) },
       reports: { ...blankDelivery().reports, ...(editing.reports || {}) },
@@ -486,7 +513,7 @@ export function initDelivery(ctx) {
       '<div class="dvhead"><button class="btn ghost small" id="dvBack">← 납품 목록</button>' +
       '<h2>' + (editingIsNew ? "새 납품 등록" : esc(d.id) + "  " + esc(d.school || "")) + '</h2>' +
       '<div style="flex:1"></div>' +
-      (editingIsNew ? '' : '<button class="btn danger small" id="dvDelete">삭제</button>') +
+      (editingIsNew ? '' : '<button class="btn ghost small" id="dvCopy" title="같은 견적으로 다음 회차 만들기">복사해서 다음 회차</button><button class="btn danger small" id="dvDelete">삭제</button>') +
       '<button class="btn primary" id="dvSave">저장</button></div>' +
 
       '<div class="dvgrid">' +
@@ -614,6 +641,7 @@ export function initDelivery(ctx) {
     $("dvBack").addEventListener("click", () => { if (confirmLeave()) closeEditor(); });
     $("dvSave").addEventListener("click", save);
     if ($("dvDelete")) $("dvDelete").addEventListener("click", remove);
+    if ($("dvCopy")) $("dvCopy").addEventListener("click", () => { if (confirmLeave()) copyToNew(deliveries.find(x => x.id === editing.id) || editing); });
     $("dvAddBtn").addEventListener("click", addByIds);
     $("dvAddIds").addEventListener("keydown", e => { if (e.key === "Enter") addByIds(); });
     $("dvAddSelected").addEventListener("click", () => {
