@@ -127,7 +127,15 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 #deliveryEditor .dvcard .formrow:has(input[data-k="contactAddress"]){grid-column:span 4;}
 .dvcontactbar{display:flex;gap:10px;align-items:center;}
 .dvselcell{width:28px;}
-.dvcopycell{width:1%;white-space:nowrap;}
+.dvselbar{display:flex;align-items:center;gap:8px;background:#EEF3FF;border:1px solid var(--primary-2);border-radius:10px;padding:9px 14px;margin-bottom:10px;font-size:13px;}
+.dvselbar[hidden]{display:none;}
+.dvselinfo{flex:1;}
+.dvround{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px;font-size:13px;}
+.dvroundh{font-weight:700;font-size:12px;color:var(--muted);margin-bottom:8px;}
+.dvroundrow{display:flex;gap:12px;padding:3px 0;}
+.dvroundrow span{width:120px;color:var(--muted);flex-shrink:0;}
+.dvroundempty{color:var(--muted);}
+tr.dvjustmade td{background:#FFF8E1;}
 .dvquotedrop{border:2px dashed var(--primary-2);border-radius:12px;padding:28px 14px;text-align:center;font-size:13px;color:var(--muted);margin-bottom:12px;background:var(--card);}
 .dvquotedrop b{color:var(--ink);}
 .dvquotedrop span{font-size:11.5px;}
@@ -312,17 +320,19 @@ table.dataTable td{color:#333B4D;}
         <button class="btn ghost small" id="dvNewBtn">＋ 직접 입력</button>
       </div>
       <div class="dvbulkbar" id="dvBulkBar" style="display:none;">
-        <div class="dvbulkitem"><b>엑셀로 내보내기</b><span>구글 시트에서 열어 관리할 수 있어요. 목록에서 체크한 납품만 내보낼 수도 있어요.</span>
-          <div class="dvbulkctl"><button class="btn small ghost" id="dvExportAll" type="button">전체 내보내기</button><button class="btn small ghost" id="dvExportSel" type="button">선택 내보내기 (0)</button></div></div>
+        <div class="dvbulkitem"><b>엑셀로 내보내기</b><span>구글 시트에서 열어 관리할 수 있어요. 목록에서 체크하면 위에 선택한 납품만 내보내는 버튼이 생겨요.</span>
+          <div class="dvbulkctl"><button class="btn small ghost" id="dvExportAll" type="button">전체 내보내기</button></div></div>
         <div class="dvbulkitem"><b>엑셀로 한꺼번에 입력 및 수정</b><span>내보낸 엑셀(또는 구글 시트에서 받은 엑셀, CSV)을 고치거나 끌어다 놓으면 한 번에 반영돼요. 납품번호가 있으면 수정, 없으면 새로 추가.</span>
           <div class="dvbulkctl"><input type="file" id="dvCsvFile" accept=".xlsx,.xls,.csv"><button class="btn small ghost" id="dvTemplateBtn" type="button">빈 양식 받기</button></div></div>
       </div>
       <div class="dvquotedrop" id="dvQuoteDrop" hidden><b>견적서 PDF를 여기로 끌어다 놓거나</b> <label class="btn ghost small">파일 선택<input type="file" id="dvQuoteImport" accept=".pdf" multiple hidden></label> <span>(여러 개도 한 번에, 이미지 견적서도 글자 인식)</span> <button class="btn ghost small" id="dvQuoteClose" type="button">닫기</button></div>
       <div id="dvBulkPanel"></div>
+      <div class="dvselbar" id="dvSelBar" hidden></div>
       <div class="dvsummary" id="dvSummary"></div>
       <div id="deliveryList"></div>
     </div>
     <div id="deliveryEditor" style="display:none;"></div>
+    <div class="overlay" id="dvRoundOverlay"></div>
   </div>
 
   <div id="listView">
@@ -688,6 +698,6 @@ table.dataTable td{color:#333B4D;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="./app.js?v=20261212-copy"></script>
+<script type="module" src="./app.js?v=20261212-round"></script>
 </body>
 </html>

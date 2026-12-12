@@ -320,10 +320,63 @@ export function initDelivery(ctx) {
   let unsub = null;
   let editing = null;      // 편집 중인 납품 (복사본)
   let editingIsNew = false;
-  function copyToNew(src) {
-    if (!src) return;
-    openEditor(null, null, copyDelivery(src));
-    msg(src.id + "을(를) 복사했어요. 견적, 학교, 담당자, 부수, 시험 조건은 그대로예요. 시험 유형과 시험명을 확인하고 저장하세요. (문항, 일정, 첨부 파일은 비워 두었어요)");
+  // ---------- 체크한 납품으로 다음 회차 만들기 ----------
+  function renderSelBar() {
+    const bar = $("dvSelBar"); if (!bar) return;
+    const list = [...selected].map(id => deliveries.find(d => d.id === id)).filter(Boolean);
+    if (!list.length) { bar.hidden = true; bar.innerHTML = ""; return; }
+    const one = list.length === 1 ? list[0] : null;
+    bar.hidden = false;
+    bar.innerHTML = '<span class="dvselinfo">' + (one
+        ? '<b>' + esc(one.id) + '</b> ' + esc(one.school || "") + ' ' + esc(one.examTitle || "") + ' 선택됨'
+        : '<b>' + list.length + '건</b> 선택됨') + '</span>' +
+      '<button class="btn small primary" type="button" id="dvNextRound"' + (one ? '' : ' disabled title="한 건만 선택하면 쓸 수 있어요"') + '>다음 회차 만들기</button>' +
+      '<button class="btn small ghost" type="button" id="dvSelExport">엑셀 내보내기</button>' +
+      '<button class="btn small ghost" type="button" id="dvSelClear">선택 해제</button>';
+    if (one) $("dvNextRound").addEventListener("click", () => openNextRound(one));
+    $("dvSelExport").addEventListener("click", () => exportXlsx("selected"));
+    $("dvSelClear").addEventListener("click", () => { selected.clear(); renderList(); });
+  }
+  function openNextRound(src) {
+    const c = copyDelivery(src);
+    const ov = $("dvRoundOverlay");
+    const q = src.quote || {};
+    const won_ = (v) => v ? Number(v).toLocaleString() + "원" : "-";
+    const keep = [
+      ["학교 및 기관", src.school], ["담당자", [src.contactName, src.contactPhone].filter(Boolean).join(", ")],
+      ["견적", won_(totalAmount(src)) + (linesSummary(q.lines) ? " (" + linesSummary(q.lines) + ")" : "")],
+      ["부수, 응시 인원", (src.copies || "-") + "부, " + (src.applicants || "-") + "명"],
+      ["문항 수, 시험 시간", (questionCountOf(src) || "-") + "문항, " + (src.timeLimit || "-") + "분"]];
+    ov.innerHTML = '<div class="modal"><button type="button" class="modalCloseX" data-close aria-label="닫기">×</button>' +
+      '<h2>다음 회차 만들기</h2><div class="modalsub"><b>' + esc(src.id) + '</b> ' + esc(src.school || "") + ' ' + esc(src.examTitle || "") + '을(를) 바탕으로 새 납품을 만들어요.</div>' +
+      '<div class="dvround"><div class="dvroundh">그대로 가져와요</div>' + keep.map(([k, v]) => '<div class="dvroundrow"><span>' + esc(k) + '</span><b>' + esc(v || "-") + '</b></div>').join("") + '</div>' +
+      '<div class="dvround"><div class="dvroundh">새로 적어요</div>' +
+        '<div class="formrow"><label>시험명</label><input type="text" id="dvRoundTitle" value="' + esc(c.examTitle) + '"></div>' +
+        '<div class="formrow"><label>시험 유형</label><input type="text" id="dvRoundType" value="' + esc(c.examType || "") + '" placeholder="예: 의수문자기 50제 피듈"></div></div>' +
+      '<div class="dvround dvroundempty"><div class="dvroundh">비워 둬요</div>문항 구성, 일정(발송일, 응시일 등), 첨부 파일, 메모. 발주일은 오늘, 상태는 접수로 시작해요.</div>' +
+      '<div class="modalbtns"><button class="btn ghost" type="button" data-close>취소</button><button class="btn primary" type="button" id="dvRoundOk">만들기</button></div></div>';
+    ov.classList.add("open");
+    const close = () => { ov.classList.remove("open"); ov.innerHTML = ""; };
+    ov.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", close));
+    ov.onclick = (e) => { if (e.target === ov) close(); };
+    setTimeout(() => { const t = $("dvRoundType"); if (t) { t.focus(); t.select(); } }, 0);
+    $("dvRoundOk").addEventListener("click", async () => {
+      const btn = $("dvRoundOk"); btn.disabled = true; btn.textContent = "만드는 중…";
+      try {
+        c.examTitle = $("dvRoundTitle").value.trim();
+        c.examType = $("dvRoundType").value.trim();
+        c.id = nextDeliveryId(deliveries, c.orderDate);
+        await persistDelivery(c, null);
+        if (!deliveries.find(d => d.id === c.id)) deliveries.push(c);
+        close();
+        selected.clear();
+        renderList();
+        const box = $("dvBulkPanel");
+        if (box) box.innerHTML = '<div class="okBox">' + esc(c.id) + ' ' + esc(c.school || "") + ' ' + esc(c.examTitle || "") + '을(를) 만들었어요. 응시일, 문항은 목록에서 눌러 채우면 돼요.</div>';
+        const tr = document.querySelector('[data-dvid="' + c.id + '"]'); if (tr) tr.classList.add("dvjustmade");
+      } catch (e) { console.error(e); btn.disabled = false; btn.textContent = "만들기"; alertBox(friendlyError(e)); }
+    });
+    function alertBox(t) { const m = ov.querySelector(".modalsub"); if (m) m.innerHTML = '<span style="color:var(--danger)">' + esc(t) + '</span>'; }
   }
 
   const $ = (id) => document.getElementById(id);
@@ -390,7 +443,7 @@ export function initDelivery(ctx) {
     }
     const fmt = (v) => v ? esc(v.replace(/-/g, ".")) : '<span style="color:var(--muted)">-</span>';
     const allChecked = list.length && list.every(d => selected.has(d.id));
-    let html = '<table class="qtable dvtable"><thead><tr><th style="width:28px;"><input type="checkbox" id="dvSelAll"' + (allChecked ? " checked" : "") + '></th><th>발주일</th><th>발송일</th><th>응시일</th><th>학교 및 기관</th><th>시험명</th><th class="dvtypecol">시험 유형</th><th>문항</th><th>부수</th><th>견적</th><th>상태</th><th></th></tr></thead><tbody>';
+    let html = '<table class="qtable dvtable"><thead><tr><th style="width:28px;"><input type="checkbox" id="dvSelAll"' + (allChecked ? " checked" : "") + '></th><th>발주일</th><th>발송일</th><th>응시일</th><th>학교 및 기관</th><th>시험명</th><th class="dvtypecol">시험 유형</th><th>문항</th><th>부수</th><th>견적</th><th>상태</th></tr></thead><tbody>';
     list.forEach(d => {
       const ex = d.explanation || {};
       const files = (d.attachments || []).length;
@@ -405,14 +458,12 @@ export function initDelivery(ctx) {
         '<td class="datecell">' + (questionCountOf(d) || "-") + '</td>' +
         '<td class="datecell">' + (d.copies !== "" && d.copies != null ? Number(d.copies).toLocaleString() : "-") + '</td>' +
         '<td class="datecell">' + (totalAmount(d) ? won(totalAmount(d)) : '<span style="color:var(--muted)">-</span>') + '</td>' +
-        '<td>' + statusChip(d.status) + '</td>' +
-        '<td class="dvcopycell"><button class="btn small ghost" type="button" data-dvcopy="' + esc(d.id) + '" title="같은 견적으로 다음 회차 만들기">복사</button></td></tr>';
+        '<td>' + statusChip(d.status) + '</td></tr>';
     });
     html += '</tbody></table>';
     $("deliveryList").innerHTML = html;
     $("deliveryList").querySelectorAll("[data-dvid]").forEach(tr => tr.addEventListener("click", (e) => {
       if (e.target.closest(".dvselcell")) return;
-      if (e.target.closest("[data-dvcopy]")) { copyToNew(deliveries.find(d => d.id === e.target.closest("[data-dvcopy]").getAttribute("data-dvcopy"))); return; }
       openEditor(tr.getAttribute("data-dvid"));
     }));
     $("deliveryList").querySelectorAll("[data-dvsel]").forEach(cb => cb.addEventListener("change", () => {
@@ -425,6 +476,7 @@ export function initDelivery(ctx) {
   function updateSelCount() {
     [...selected].forEach(id => { if (!deliveries.find(d => d.id === id)) selected.delete(id); });
     const b = $("dvExportSel"); if (b) b.textContent = "선택 내보내기 (" + selected.size + ")";
+    renderSelBar();
   }
 
   // ---------- 학교별 보기 ----------
@@ -513,7 +565,7 @@ export function initDelivery(ctx) {
       '<div class="dvhead"><button class="btn ghost small" id="dvBack">← 납품 목록</button>' +
       '<h2>' + (editingIsNew ? "새 납품 등록" : esc(d.id) + "  " + esc(d.school || "")) + '</h2>' +
       '<div style="flex:1"></div>' +
-      (editingIsNew ? '' : '<button class="btn ghost small" id="dvCopy" title="같은 견적으로 다음 회차 만들기">복사해서 다음 회차</button><button class="btn danger small" id="dvDelete">삭제</button>') +
+      (editingIsNew ? '' : '<button class="btn danger small" id="dvDelete">삭제</button>') +
       '<button class="btn primary" id="dvSave">저장</button></div>' +
 
       '<div class="dvgrid">' +
@@ -641,7 +693,6 @@ export function initDelivery(ctx) {
     $("dvBack").addEventListener("click", () => { if (confirmLeave()) closeEditor(); });
     $("dvSave").addEventListener("click", save);
     if ($("dvDelete")) $("dvDelete").addEventListener("click", remove);
-    if ($("dvCopy")) $("dvCopy").addEventListener("click", () => { if (confirmLeave()) copyToNew(deliveries.find(x => x.id === editing.id) || editing); });
     $("dvAddBtn").addEventListener("click", addByIds);
     $("dvAddIds").addEventListener("keydown", e => { if (e.key === "Enter") addByIds(); });
     $("dvAddSelected").addEventListener("click", () => {
@@ -1223,7 +1274,6 @@ export function initDelivery(ctx) {
     renderList();
   }));
   $("dvExportAll").addEventListener("click", () => exportXlsx("all"));
-  $("dvExportSel").addEventListener("click", () => exportXlsx("selected"));
   $("dvTemplateBtn").addEventListener("click", downloadTemplate);
   $("dvQuoteImport").addEventListener("change", (e) => { const f = Array.from(e.target.files || []); if (f.length) { $("dvQuoteDrop").hidden = true; quoteImport(f); } });
   makeDropZone($("dvQuoteDrop"), (files) => { $("dvQuoteDrop").hidden = true; quoteImport(files); }, /\.pdf$/i);
