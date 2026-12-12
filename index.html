@@ -306,16 +306,14 @@ table.dataTable td{color:#333B4D;}
           <button data-dvview="school" type="button">학교별</button>
         </div>
         <div style="flex:1"></div>
-        <button class="btn ghost small" id="dvBulkToggle" type="button">일괄 등록 및 엑셀 가져오기 ▾</button>
-        <button class="btn ghost small" id="dvExportAll" type="button">엑셀 전체 내보내기</button>
-        <button class="btn ghost small" id="dvExportSel" type="button">선택 내보내기 (0)</button>
+        <button class="btn ghost small" id="dvBulkToggle" type="button">엑셀 ▾</button>
         <button class="btn primary small dvquotebtn" id="dvQuoteToggle" type="button">견적서로 등록</button>
         <button class="btn ghost small" id="dvNewBtn">＋ 직접 입력</button>
       </div>
       <div class="dvbulkbar" id="dvBulkBar" style="display:none;">
-        <div class="dvbulkitem"><b>시험지 여러 개 한 번에 등록</b><span>PDF/DOCX를 여러 개 고르면 파일마다 납품 기록을 만들고 문제은행과 대조해요. 학교명과 학년은 파일명에서 찾아요.</span>
-          <div class="dvbulkctl"><input type="file" id="dvBulkExamFiles" accept=".pdf,.docx" multiple><label class="dvcheck"><input type="checkbox" id="dvBulkRegister"> 문제은행에 없는 문항은 새로 등록</label></div></div>
-        <div class="dvbulkitem"><b>엑셀로 한꺼번에 입력 및 수정</b><span>내보낸 엑셀(또는 구글 시트에서 받은 엑셀, CSV)에 응시일, 부수, 견적 등을 채워 올리면 한 번에 반영돼요. 납품번호가 있으면 수정, 없으면 새로 추가.</span>
+        <div class="dvbulkitem"><b>엑셀로 내보내기</b><span>구글 시트에서 열어 관리할 수 있어요. 목록에서 체크한 납품만 내보낼 수도 있어요.</span>
+          <div class="dvbulkctl"><button class="btn small ghost" id="dvExportAll" type="button">전체 내보내기</button><button class="btn small ghost" id="dvExportSel" type="button">선택 내보내기 (0)</button></div></div>
+        <div class="dvbulkitem"><b>엑셀로 한꺼번에 입력 및 수정</b><span>내보낸 엑셀(또는 구글 시트에서 받은 엑셀, CSV)을 고치거나 끌어다 놓으면 한 번에 반영돼요. 납품번호가 있으면 수정, 없으면 새로 추가.</span>
           <div class="dvbulkctl"><input type="file" id="dvCsvFile" accept=".xlsx,.xls,.csv"><button class="btn small ghost" id="dvTemplateBtn" type="button">빈 양식 받기</button></div></div>
       </div>
       <div class="dvquotedrop" id="dvQuoteDrop" hidden><b>견적서 PDF를 여기로 끌어다 놓거나</b> <label class="btn ghost small">파일 선택<input type="file" id="dvQuoteImport" accept=".pdf" multiple hidden></label> <span>(여러 개도 한 번에, 이미지 견적서도 글자 인식)</span> <button class="btn ghost small" id="dvQuoteClose" type="button">닫기</button></div>
@@ -689,6 +687,6 @@ table.dataTable td{color:#333B4D;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="./app.js?v=20261212-drop2"></script>
+<script type="module" src="./app.js?v=20261212-tidy"></script>
 </body>
 </html>
