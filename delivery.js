@@ -261,6 +261,22 @@ export function csvRecordToDelivery(rec, before) {
   return d;
 }
 
+// 파일 끌어다 놓기: el 위에 파일을 놓으면 onFiles(files) 호출
+export function makeDropZone(el, onFiles, accept) {
+  if (!el || el.dataset.dropReady) return;
+  el.dataset.dropReady = "1";
+  let depth = 0;
+  el.addEventListener("dragenter", (e) => { if (![...(e.dataTransfer?.types || [])].includes("Files")) return; e.preventDefault(); depth++; el.classList.add("dvdragover"); });
+  el.addEventListener("dragover", (e) => { if (![...(e.dataTransfer?.types || [])].includes("Files")) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+  el.addEventListener("dragleave", () => { depth = Math.max(0, depth - 1); if (!depth) el.classList.remove("dvdragover"); });
+  el.addEventListener("drop", (e) => {
+    e.preventDefault(); e.stopPropagation(); depth = 0; el.classList.remove("dvdragover");
+    let files = Array.from(e.dataTransfer?.files || []);
+    if (accept) files = files.filter(f => accept.test(f.name));
+    if (files.length) onFiles(files);
+  });
+}
+
 export function initDelivery(ctx) {
   // ctx: { db, fs:{collection,doc,setDoc,updateDoc,onSnapshot,deleteDoc}, getQuestions, getSelectedOrdered,
   //        clearSelection, openQuestion, domainColor, onShow }
@@ -459,7 +475,7 @@ export function initDelivery(ctx) {
 
       '<div class="dvgrid">' +
       '<section class="dvcard dvquote"><h3>견적 <span class="dvcount">견적서 PDF를 올리면 학교, 금액, 단가, 부수가 자동으로 채워져요</span></h3>' +
-        '<div class="dvupload dvwide"><b style="font-size:12.5px;">견적서 파일 올리기</b><input type="file" id="dvQuoteFile" multiple><div id="dvQuoteFiles"></div></div>' +
+        '<div class="dvupload dvwide"><b style="font-size:12.5px;">견적서 파일 올리기</b><input type="file" id="dvQuoteFile" multiple><span class="dvdrophint">또는 여기로 끌어다 놓기</span><div id="dvQuoteFiles"></div></div>' +
         '<div class="formgrid2">' +
           field("견적일", "quote.date", { type: "date" }) +
           field("사업자 구분", "quote.bizType", { type: "select", options: [["과세", "과세 (부가세 10%)"], ["면세", "면세"]] }) +
@@ -528,7 +544,7 @@ export function initDelivery(ctx) {
           '<button class="btn small primary" id="dvMakeExam">이 구성으로 시험지 만들기(한글)</button>' +
         '</div>' +
         '<div class="dvanalyzebar"><b>시험지 파일로 문항 채우기</b> <span class="dvcount">예전에 납품한 시험지(PDF/DOCX)를 올리면 문제를 나눠서 문제은행 문항과 맞춰 드려요</span>' +
-          '<input type="file" id="dvExamFile" accept=".pdf,.docx"></div>' +
+          '<input type="file" id="dvExamFile" accept=".pdf,.docx"><span class="dvdrophint">또는 여기로 끌어다 놓기</span></div>' +
         '<div id="dvAnalyze"></div>' +
         '<div id="dvItems"></div>' +
         '<div class="dvkey"><b>정답표</b> <span id="dvKey"></span></div>' +
@@ -536,7 +552,7 @@ export function initDelivery(ctx) {
 
       '<section class="dvcard"><h3>첨부 파일 <span class="dvcount">견적서, 시험지, 해설 등 (파일당 ' + MAX_FILE_MB + 'MB까지)</span></h3>' +
         '<div class="dvupload"><select id="dvFileKind">' + FILE_KINDS.map(k => '<option>' + k + '</option>').join("") + '</select>' +
-        '<input type="file" id="dvFileInput" multiple><span id="dvFileStatus" class="dvcount"></span></div>' +
+        '<input type="file" id="dvFileInput" multiple><span class="dvdrophint">또는 여기로 끌어다 놓기</span><span id="dvFileStatus" class="dvcount"></span></div>' +
         '<div id="dvFiles"></div>' +
       '</section>' +
 
@@ -617,15 +633,18 @@ export function initDelivery(ctx) {
     });
     $("dvExamFile").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) analyzeExamFile(f); });
     if ($("dvFileInput")) $("dvFileInput").addEventListener("change", (e) => uploadFiles(Array.from(e.target.files || [])));
-    $("dvQuoteFile").addEventListener("change", async (e) => {
-      const files = Array.from(e.target.files || []);
+    const onQuoteFiles = async (files) => {
       const pdf = files.find(f => /\.pdf$/i.test(f.name));
       // 견적서를 먼저 읽어 학교·금액 등을 채운 뒤 저장·첨부
       const filled = pdf ? await applyQuoteFile(editing, pdf, (t) => msg("견적서 " + t)) : null;
       if (filled) renderEditor();
       await uploadFiles(files, "견적서");
       if (filled) msg("견적서를 읽어 채웠어요: " + filled);
-    });
+    };
+    $("dvQuoteFile").addEventListener("change", (e) => onQuoteFiles(Array.from(e.target.files || [])));
+    makeDropZone(root.querySelector(".dvquote .dvupload"), onQuoteFiles);
+    makeDropZone(root.querySelector(".dvanalyzebar"), (files) => analyzeExamFile(files[0]), /\.(pdf|docx)$/i);
+    makeDropZone($("dvFileInput") && $("dvFileInput").closest(".dvupload"), (files) => uploadFiles(files));
   }
 
   // 같은 학교의 가장 최근 담당자 (담당자·연락처·이메일·대상)
@@ -1225,7 +1244,14 @@ export function initDelivery(ctx) {
   $("dvExportAll").addEventListener("click", () => exportXlsx("all"));
   $("dvExportSel").addEventListener("click", () => exportXlsx("selected"));
   $("dvTemplateBtn").addEventListener("click", downloadTemplate);
-  $("dvQuoteImport").addEventListener("change", (e) => { const f = Array.from(e.target.files || []); if (f.length) quoteImport(f); });
+  $("dvQuoteImport").addEventListener("change", (e) => { const f = Array.from(e.target.files || []); if (f.length) { $("dvQuoteDrop").hidden = true; quoteImport(f); } });
+  makeDropZone($("dvQuoteDrop"), (files) => { $("dvQuoteDrop").hidden = true; quoteImport(files); }, /\.pdf$/i);
+  $("dvQuoteToggle").addEventListener("click", () => { $("dvQuoteDrop").hidden = !$("dvQuoteDrop").hidden; });
+  $("dvQuoteClose").addEventListener("click", () => { $("dvQuoteDrop").hidden = true; });
+  makeDropZone($("dvBulkExamFiles") && $("dvBulkExamFiles").closest(".dvbulkitem"), (files) => bulkExamImport(files), /\.(pdf|docx)$/i);
+  makeDropZone($("dvCsvFile") && $("dvCsvFile").closest(".dvbulkitem"), (files) => csvImport(files[0]), /\.(xlsx|xls|csv)$/i);
+  // 놓을 곳 밖에 떨어뜨려도 브라우저가 파일을 열어 버리지 않게
+  ["dragover", "drop"].forEach(t => window.addEventListener(t, (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); }));
   $("dvBulkToggle").addEventListener("click", () => {
     const bar = $("dvBulkBar"); const open = bar.style.display === "none";
     bar.style.display = open ? "" : "none";
