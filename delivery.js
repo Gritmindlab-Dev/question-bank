@@ -606,7 +606,6 @@ export function initDelivery(ctx) {
               const cur = d.reports.student && d.reports.school ? "both" : d.reports.student ? "student" : d.reports.school ? "school" : "none";
               return '<option value="' + v + '"' + (v === cur ? " selected" : "") + '>' + t + '</option>';
             }).join("") + '</select></div>' +
-          '<div class="formrow dvstatusrow">' + field("상태", "status", { type: "select", options: STATUSES }).replace('<div class="formrow">', '').replace(/<\/div>$/, '') + '</div>' +
         '</div>' +
       '</section>' +
 
@@ -618,6 +617,7 @@ export function initDelivery(ctx) {
         '<div class="formrow"><label>보고서 발송 예정일(응시일+영업일' + REPORT_BUSINESS_DAYS + '일)</label><div class="dvdue" id="dvDue"></div></div>' +
         field("보고서 발송일", "reports.sentDate", { type: "date" }) +
         field("해설 제공일", "explanation.date", { type: "date" }) +
+        '<div class="formrow dvstatusrow">' + field("상태", "status", { type: "select", options: STATUSES }).replace('<div class="formrow">', '').replace(/<\/div>$/, '') + '</div>' +
       '</div></section>' +
 
       '</div>' +
