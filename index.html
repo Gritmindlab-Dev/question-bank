@@ -113,6 +113,9 @@ body{font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif;backgroun
 .dvplanned{color:var(--muted);font-weight:500;}
 .dvdue{font-size:14px;padding:9px 0;}
 .dvdue b{color:var(--danger);}
+.dvschoolcell b{word-break:keep-all;}
+.dvgrade{display:block;margin-top:3px;color:var(--danger);font-weight:700;font-size:12.5px;}
+.dvgradeinline{display:inline;margin:0 0 0 6px;}
 .dvstatusrow select{color:var(--danger);font-weight:700;}
 .dvtable .dvtypecol{min-width:300px;font-size:12.5px;line-height:1.5;}
 #deliveryEditor .dvcard .formrow:has(input[data-k="examType"]){grid-column:span 3;}
@@ -691,6 +694,6 @@ table.dataTable td{color:#333B4D;}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="./app.js?v=20261214-r1"></script>
+<script type="module" src="./app.js?v=20261214-grade"></script>
 </body>
 </html>

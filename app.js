@@ -5,7 +5,7 @@ import { splitOcrExam } from "./ocr-split.mjs?v=20261210";
 import { DOMAIN_CODE, OLD_AREAS, NEW_AREAS, NEW_DOMAIN_CODE, newDomainColor, areaLabel, matchDomainFilter } from "./areas.mjs?v=20261212-r1";
 import { ymd, todayStr, getFileModifiedDates, ocrPdfText, extractPdfText, extractDocxText } from "./file-readers.mjs?v=20261212-r1";
 import { parseExplanationText, parseFileNameMeta, parseBlock, parseExamText } from "./exam-parser.mjs?v=20261212-r1";
-import { initDelivery } from "./delivery.js?v=20261214-status";
+import { initDelivery } from "./delivery.js?v=20261214-grade";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
