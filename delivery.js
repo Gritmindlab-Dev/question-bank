@@ -616,8 +616,8 @@ export function initDelivery(ctx) {
         field("응시일", "examDate", { type: "date" }) +
         '<div class="formrow"><label>보고서 발송 예정일(응시일+영업일' + REPORT_BUSINESS_DAYS + '일)</label><div class="dvdue" id="dvDue"></div></div>' +
         field("보고서 발송일", "reports.sentDate", { type: "date" }) +
-        '<div class="formrow dvstatusrow">' + field("상태", "status", { type: "select", options: STATUSES }).replace('<div class="formrow">', '').replace(/<\/div>$/, '') + '</div>' +
         field("해설 제공일", "explanation.date", { type: "date" }) +
+        '<div class="formrow dvstatusrow">' + field("상태", "status", { type: "select", options: STATUSES }).replace('<div class="formrow">', '').replace(/<\/div>$/, '') + '</div>' +
       '</div></section>' +
 
       '</div>' +
