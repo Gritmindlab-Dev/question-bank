@@ -452,7 +452,7 @@ export function initDelivery(ctx) {
         '<td class="datecell">' + fmt(d.orderDate) + '</td>' +
         '<td class="datecell">' + fmt(d.deliveryDate) + '</td>' +
         '<td class="datecell"><b>' + (d.examDate ? fmt(d.examDate) : (d.examPlannedDate ? '<span class="dvplanned">' + fmt(d.examPlannedDate) + ' 예정</span>' : fmt(""))) + '</b></td>' +
-        '<td><b>' + esc(d.school || "-") + '</b>' + (d.target ? ' <span class="subdom">' + esc(d.target) + '</span>' : '') + '</td>' +
+        '<td class="dvschoolcell"><b>' + esc(d.school || "-") + '</b>' + (d.target ? '<span class="dvgrade">' + esc(d.target) + '</span>' : '') + '</td>' +
         '<td>' + esc(d.examTitle || "-") + (files ? ' <span class="dvkind" title="첨부 파일">📎' + files + '</span>' : '') + '</td>' +
         '<td class="dvtypecol">' + (d.examType ? '<b>' + esc(d.examType) + '</b>' : '<span style="color:var(--muted)">' + (d.framework === "new" ? "직업공통" : "(구)직업기초") + ', ' + esc((d.edition || "").replace("(학교 로고)", "")) + ', ' + esc(d.mode || "") + '</span>') + '</td>' +
         '<td class="datecell">' + (questionCountOf(d) || "-") + '</td>' +
@@ -503,7 +503,7 @@ export function initDelivery(ctx) {
       html += '<div class="dvschool"><div class="dvschoolhead"><b>' + esc(name) + '</b>' +
         '<span>납품 ' + ds.length + '건, ' + copies.toLocaleString() + '부, 출제 문항 ' + qset.size + '개, ' + won(ds.reduce((n, d) => n + totalAmount(d), 0)) + '</span></div>' +
         '<table class="qtable dvtable"><tbody>' + ds.map(d =>
-          '<tr data-dvid="' + esc(d.id) + '"><td class="idcell">' + esc(d.id) + '</td><td>' + esc(d.examTitle || "-") + (d.target ? ' <span class="subdom">' + esc(d.target) + '</span>' : '') + '</td>' +
+          '<tr data-dvid="' + esc(d.id) + '"><td class="idcell">' + esc(d.id) + '</td><td>' + esc(d.examTitle || "-") + (d.target ? ' <span class="dvgrade dvgradeinline">' + esc(d.target) + '</span>' : '') + '</td>' +
           '<td class="datecell">응시 ' + esc(d.examDate || (d.examPlannedDate ? d.examPlannedDate + "(예정)" : "-")) + '</td><td class="datecell">' + (Number(d.copies) || 0).toLocaleString() + '부</td><td class="datecell">' + questionCountOf(d) + '문항</td>' +
           '<td>' + statusChip(d.status) + '</td></tr>').join("") + '</tbody></table></div>';
     });
